@@ -1,12 +1,17 @@
 import type { DrawingObject, GameEvent, Owner, PhaseId, Stroke, StrokePoint } from "../shared/contracts.js";
+import { CANVAS_CONFIG } from "./CanvasConfig.js";
+import { CanvasPinch } from "./CanvasPinch.js";
 import { CanvasRenderer } from "./CanvasRenderer.js";
+import { CanvasInteraction } from "./CanvasInteraction.js";
+import { CharacterDrawingOps } from "./CharacterDrawingOps.js";
 import { DrawingStore } from "./DrawingStore.js";
+import { clampScale, clampTransformOffset } from "./DrawingGeometry.js";
 import type { EventRecorder } from "../memory/index.js";
 
 export interface CanvasSystemOptions {
   canvas: HTMLCanvasElement;
   status: HTMLElement;
-  ownerSelect: HTMLSelectElement;
+  ownerSelect?: HTMLSelectElement;
   undoButton: HTMLButtonElement;
   finishDrawingButton: HTMLButtonElement;
   eventRecorder: EventRecorder;
@@ -17,28 +22,89 @@ export interface CanvasSystemOptions {
   onFactsChanged: (drawings: readonly DrawingObject[], strokes: readonly Stroke[], events: readonly GameEvent[]) => void;
 }
 
+interface ActiveDrawStroke {
+  stroke: Stroke;
+  pointerId: number;
+  lastPoint: NormalizedPoint;
+}
+
+type NormalizedPoint = { x: number; y: number };
+type CanvasEventType =
+  | "PLAYER_STARTED_DRAWING" | "PLAYER_FINISHED_DRAWING" | "PLAYER_ADDED_STROKE" | "PLAYER_UNDONE_STROKE"
+  | "PLAYER_MOVED_DRAWING" | "PLAYER_SCALED_DRAWING" | "PLAYER_HIDDEN_DRAWING" | "PLAYER_RESTORED_DRAWING"
+  | "PLAYER_ACCEPTED_CHARACTER_DRAWING" | "PLAYER_REMOVED_CHARACTER_DRAWING" | "PLAYER_SUBMITTED_DRAWING";
+
+/** Pointer input adapter: routes events to CanvasInteraction, DrawingStore, and EventRecorder. */
 export class CanvasSystem {
   private readonly renderer: CanvasRenderer;
   private readonly store = new DrawingStore();
-  private activeStroke: Stroke | null = null;
-  private characterStrokeFrame: number | null = null;
-  private characterStrokeCancelled = false;
-  private characterStrokeResolve: ((completed: boolean) => void) | null = null;
+  private readonly interaction = new CanvasInteraction();
+  private readonly characterOps: CharacterDrawingOps;
+  private readonly pinch: CanvasPinch;
+  private readonly activePointers = new Map<number, NormalizedPoint>();
+  private activeDrawStroke: ActiveDrawStroke | null = null;
   private pointerStartedAt = 0;
   private readonly sessionStartedAt = performance.now();
 
-  private elapsedMs(): number {
-    return Math.round(performance.now() - this.sessionStartedAt);
-  }
-
   public constructor(private readonly options: CanvasSystemOptions) {
     this.renderer = new CanvasRenderer(options.canvas);
+    this.characterOps = new CharacterDrawingOps({
+      store: this.store,
+      eventRecorder: options.eventRecorder,
+      getCurrentPhase: options.getCurrentPhase,
+      elapsedMs: () => this.elapsedMs(),
+      isPlayerDrawing: () => this.activeDrawStroke !== null,
+      render: () => this.render(),
+      publishFacts: () => this.publishFacts(),
+      clearSelection: () => this.interaction.clearSelection(),
+    });
+    this.pinch = new CanvasPinch({
+      canvas: options.canvas,
+      store: this.store,
+      interaction: this.interaction,
+      eventRecorder: options.eventRecorder,
+      getCurrentPhase: options.getCurrentPhase,
+      activePointers: this.activePointers,
+      elapsedMs: () => this.elapsedMs(),
+      render: () => this.render(),
+      publishFacts: () => this.publishFacts(),
+      cancelCharacterStroke: () => this.characterOps.cancel(),
+      hideActiveDrawStroke: () => this.hideActiveDrawStroke(),
+    });
     this.bindEvents();
     this.resize();
   }
 
   public isDrawing(): boolean {
-    return this.activeStroke !== null;
+    return this.activeDrawStroke !== null;
+  }
+
+  public isTransforming(): boolean {
+    return this.interaction.isTransforming();
+  }
+  public getSelectedDrawingId(): string | null {
+    return this.interaction.getState().selectedDrawingId;
+  }
+
+  public selectDrawing(drawingId: string | null): boolean {
+    if (drawingId !== null) {
+      const drawing = this.store.getDrawing(drawingId);
+      if (!drawing || drawing.visibility !== "visible") return false;
+    }
+    this.interaction.setSelection(drawingId);
+    this.render();
+    return true;
+  }
+
+  public exportPng(): string {
+    this.renderer.render(this.store.getVisibleStrokes(), this.store.getDrawings(), null);
+    const dataUrl = this.options.canvas.toDataURL("image/png");
+    this.render();
+    return dataUrl;
+  }
+
+  public exportJsonl(): string {
+    return this.options.eventRecorder.exportJsonl();
   }
 
   public getDrawing(drawingId: string): DrawingObject | null {
@@ -56,6 +122,15 @@ export class CanvasSystem {
   public refreshFacts(): void {
     this.publishFacts();
   }
+  public undoLastStroke(): boolean {
+    const stroke = this.store.undoLastVisible("player");
+    if (!stroke) return false;
+    this.interaction.clearSelection();
+    this.record("PLAYER_UNDONE_STROKE", stroke.group_id, { revision: stroke.revision }, stroke.stroke_id);
+    this.render();
+    this.publishFacts();
+    return true;
+  }
 
   public restoreLastHiddenStroke(): Stroke | null {
     const hiddenStroke = [...this.store.getAllStrokes()].reverse().find(
@@ -64,106 +139,78 @@ export class CanvasSystem {
     if (!hiddenStroke) return null;
     const restored = this.store.restoreStroke(hiddenStroke.stroke_id, this.elapsedMs());
     if (!restored) return null;
-    this.options.eventRecorder.record({
-      type: "PLAYER_RESTORED_DRAWING",
-      phase_id: this.options.getCurrentPhase(),
-      drawing_id: restored.group_id,
-      stroke_id: restored.stroke_id,
-      payload: { revision: restored.revision },
-    });
+    this.record("PLAYER_RESTORED_DRAWING", restored.group_id, { revision: restored.revision }, restored.stroke_id);
     this.render();
     this.publishFacts();
     return restored;
   }
 
+  public finishCurrentDrawing(): DrawingObject | null {
+    if (this.activeDrawStroke) return null;
+    const drawing = this.store.finishCurrentDrawing("player");
+    if (!drawing) return null;
+    this.record("PLAYER_SUBMITTED_DRAWING", drawing.drawing_id, { revision: drawing.revision });
+    this.render();
+    this.options.onPlayerFinishedDrawing(drawing);
+    this.publishFacts();
+    return drawing;
+  }
+
   public moveDrawing(drawingId: string, deltaX: number, deltaY: number): DrawingObject | null {
+    if (!Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return null;
+    this.characterOps.cancel();
     const drawing = this.store.moveDrawing(drawingId, deltaX, deltaY, this.elapsedMs());
     if (!drawing) return null;
-    this.options.eventRecorder.record({
-      type: "PLAYER_MOVED_DRAWING",
-      phase_id: this.options.getCurrentPhase(),
-      drawing_id: drawingId,
-      payload: { delta_x: deltaX, delta_y: deltaY, revision: drawing.revision },
-    });
+    this.record("PLAYER_MOVED_DRAWING", drawingId, { delta_x: deltaX, delta_y: deltaY, revision: drawing.revision });
     this.render();
     this.publishFacts();
     return drawing;
   }
 
   public scaleDrawing(drawingId: string, factor: number): DrawingObject | null {
-    const drawing = this.store.scaleDrawing(drawingId, factor, this.elapsedMs());
-    if (!drawing) return null;
-    this.options.eventRecorder.record({
-      type: "PLAYER_SCALED_DRAWING",
-      phase_id: this.options.getCurrentPhase(),
-      drawing_id: drawingId,
-      payload: { factor, revision: drawing.revision },
+    const current = this.store.getDrawing(drawingId);
+    if (!current || !Number.isFinite(factor)) return null;
+    return this.applyTransform(drawingId, {
+      x: current.transform.x,
+      y: current.transform.y,
+      scale: clampScale(current.transform.scale * factor),
     });
-    this.render();
-    this.publishFacts();
-    return drawing;
   }
 
-  public exportPng(): string {
-    return this.options.canvas.toDataURL("image/png");
+  public setDrawingTransform(drawingId: string, transform: { x: number; y: number; scale: number }): DrawingObject | null {
+    return this.applyTransform(drawingId, {
+      x: clampTransformOffset(transform.x),
+      y: clampTransformOffset(transform.y),
+      scale: clampScale(transform.scale),
+    });
   }
 
-  public exportJsonl(): string {
-    return this.options.eventRecorder.exportJsonl();
+  public acceptCharacterDrawing(drawingId?: string): DrawingObject | null {
+    return this.characterOps.accept(drawingId);
   }
 
-  public async drawCharacterResponse(
+  public hideCharacterDrawing(drawingId?: string): DrawingObject | null {
+    return this.characterOps.hide(drawingId);
+  }
+
+  public restoreCharacterDrawing(drawingId?: string): DrawingObject | null {
+    return this.characterOps.restore(drawingId);
+  }
+
+  public removeLatestCharacterDrawing(): DrawingObject | null {
+    return this.characterOps.removeLatestVisible();
+  }
+
+  public removeCharacterDrawing(drawingId: string): DrawingObject | null {
+    return this.characterOps.remove(drawingId);
+  }
+
+  public drawCharacterResponse(
     drawingId: string,
     points: readonly StrokePoint[],
     onProgress: (progress: number) => void,
   ): Promise<boolean> {
-    if (points.length < 2 || this.activeStroke || this.characterStrokeFrame !== null) return false;
-    const drawing = this.store.getDrawing(drawingId);
-    if (!drawing || drawing.visibility !== "visible") return false;
-    const startedAt = performance.now();
-    this.characterStrokeCancelled = false;
-    const stroke = this.store.addStroke({
-      owner: "character",
-      drawingId,
-      createdAtMs: Math.round(startedAt - this.sessionStartedAt),
-      color: "blue-gray",
-      width: 0.004,
-      points: [{ ...points[0] }],
-    });
-    return new Promise((resolve) => {
-      this.characterStrokeResolve = resolve;
-      let nextPoint = 1;
-      const drawFrame = (time: number): void => {
-        if (this.activeStroke || this.characterStrokeCancelled) {
-          this.characterStrokeFrame = null;
-          this.characterStrokeCancelled = false;
-          this.characterStrokeResolve = null;
-          resolve(false);
-          return;
-        }
-        const targetCount = Math.min(points.length, 1 + Math.floor(((time - startedAt) / 700) * (points.length - 1)));
-        while (nextPoint < targetCount) {
-          const sourcePoint = points[nextPoint];
-          if (sourcePoint) {
-            const point = { ...sourcePoint, t: Math.max(0, Math.round(time - startedAt)) };
-            this.store.appendPoint(stroke.stroke_id, point);
-          }
-          nextPoint += 1;
-        }
-        this.render();
-        onProgress((nextPoint - 1) / (points.length - 1));
-        if (nextPoint >= points.length) {
-          this.characterStrokeFrame = null;
-          this.characterStrokeResolve = null;
-          this.options.onCharacterStrokeAdded({ ...stroke, points: stroke.points.map((point) => ({ ...point })) });
-          this.publishFacts();
-          resolve(true);
-          return;
-        }
-        this.characterStrokeFrame = requestAnimationFrame(drawFrame);
-      };
-      this.characterStrokeFrame = requestAnimationFrame(drawFrame);
-    });
+    return this.characterOps.drawResponse(drawingId, points, onProgress);
   }
 
   private bindEvents(): void {
@@ -172,109 +219,212 @@ export class CanvasSystem {
     canvas.addEventListener("pointermove", this.onPointerMove);
     canvas.addEventListener("pointerup", this.onPointerUp);
     canvas.addEventListener("pointercancel", this.onPointerUp);
+    canvas.addEventListener("lostpointercapture", this.onPointerUp);
     window.addEventListener("resize", this.resize);
     undoButton.addEventListener("click", this.undo);
     finishDrawingButton.addEventListener("click", this.finishDrawing);
   }
 
   private readonly resize = (): void => {
-    this.cancelCharacterStroke();
+    this.characterOps.cancel();
     this.renderer.resize();
     this.render();
   };
 
-  private cancelCharacterStroke(): void {
-    if (this.characterStrokeFrame === null) return;
-    this.characterStrokeCancelled = true;
-    cancelAnimationFrame(this.characterStrokeFrame);
-    this.characterStrokeFrame = null;
-    this.characterStrokeResolve?.(false);
-    this.characterStrokeResolve = null;
-  }
-
   private readonly onPointerDown = (event: PointerEvent): void => {
-    if (event.button !== 0 || this.activeStroke) return;
-    const owner = this.selectedOwner();
-    if (owner === "player") this.cancelCharacterStroke();
-    this.options.canvas.setPointerCapture(event.pointerId);
-    this.pointerStartedAt = performance.now();
-    const createdAtMs = Math.round(this.pointerStartedAt - this.sessionStartedAt);
-    const drawing = this.store.getActiveDrawing(owner);
-    const drawingId = drawing?.drawing_id;
-    const stroke = this.store.addStroke({
-      owner,
-      createdAtMs,
-      color: owner === "player" ? "graphite-dark" : "blue-gray",
-      width: 0.004,
-      points: [this.pointFromEvent(event, 0)],
-    });
-    this.activeStroke = stroke;
-    if (owner === "player") {
-      this.options.onPlayerStartedDrawing();
-      this.options.eventRecorder.record({
-        type: "PLAYER_STARTED_DRAWING",
-        phase_id: this.options.getCurrentPhase(),
-        drawing_id: drawingId ?? stroke.group_id,
-        stroke_id: stroke.stroke_id,
-        payload: { revision: stroke.revision },
-      });
+    if (event.button !== 0 && event.pointerType === "mouse") return;
+    if (this.activeDrawStroke) return;
+    const point = this.pointFromEvent(event);
+    this.activePointers.set(event.pointerId, point);
+    const view = this.viewSizePx();
+    const resolution = this.interaction.resolvePointerDown(
+      point,
+      this.activePointers.size,
+      this.store.getDrawings(),
+      this.store.getAllStrokes(),
+      view.width,
+      view.height,
+    );
+    try {
+      this.options.canvas.setPointerCapture(event.pointerId);
+    } catch {
+      // A pointer already released by the browser must not break interaction state.
     }
-    this.render();
-    this.publishFacts();
+    if (resolution.kind === "pinch") {
+      this.startPinch(resolution.drawing);
+      return;
+    }
+    if (resolution.kind !== "draw") {
+      this.render();
+      return;
+    }
+    this.startDrawStroke(event, point);
   };
 
   private readonly onPointerMove = (event: PointerEvent): void => {
-    if (!this.activeStroke) return;
+    const point = this.pointFromEvent(event);
+    if (this.activePointers.has(event.pointerId)) this.activePointers.set(event.pointerId, point);
+    const state = this.interaction.getState();
+    if (this.pinch.isActive()) {
+      this.pinch.update();
+      return;
+    }
+    if (state.mode === "move") {
+      this.updateDragMove(point, state.selectedDrawingId);
+      return;
+    }
+    if (state.mode === "resize") {
+      this.updateHandleResize(point, state.selectedDrawingId, state.activeHandleId);
+      return;
+    }
+    if (this.activeDrawStroke?.pointerId !== event.pointerId) return;
+    const rect = this.options.canvas.getBoundingClientRect();
+    const dx = (point.x - this.activeDrawStroke.lastPoint.x) * rect.width;
+    const dy = (point.y - this.activeDrawStroke.lastPoint.y) * rect.height;
+    if (Math.hypot(dx, dy) < CANVAS_CONFIG.minSampleDistancePx) return;
+    this.activeDrawStroke.lastPoint = point;
     this.store.appendPoint(
-      this.activeStroke.stroke_id,
-      this.pointFromEvent(event, performance.now() - this.pointerStartedAt),
+      this.activeDrawStroke.stroke.stroke_id,
+      { ...point, t: Math.max(0, Math.round(performance.now() - this.pointerStartedAt)) },
     );
     this.render();
   };
 
-  private readonly onPointerUp = (): void => {
-    const stroke = this.activeStroke;
-    if (!stroke) return;
-    this.activeStroke = null;
+  private readonly onPointerUp = (event: PointerEvent): void => {
+    if (!this.activePointers.delete(event.pointerId) && this.activeDrawStroke?.pointerId !== event.pointerId) return;
+    if (this.pinch.isActive()) {
+      if (this.activePointers.size < 2) this.pinch.end();
+      return;
+    }
+    if (this.activeDrawStroke?.pointerId === event.pointerId) {
+      this.endDrawStroke();
+      return;
+    }
+    if (this.activePointers.size === 0) {
+      const mode = this.interaction.getState().mode;
+      if (mode === "move" || mode === "resize") this.commitTransform(mode);
+    }
+  };
+
+  private updateDragMove(point: NormalizedPoint, drawingId: string | null): void {
+    const delta = this.interaction.updateMove(point);
+    if (!delta || !drawingId) return;
+    const drawing = this.store.moveDrawing(drawingId, delta.x, delta.y, this.elapsedMs());
+    if (drawing) this.render();
+  }
+
+  private updateHandleResize(point: NormalizedPoint, drawingId: string | null, handleId: string | null): void {
+    const drawing = drawingId ? this.store.getDrawing(drawingId) : null;
+    if (!drawing || !handleId) return;
+    const view = this.viewSizePx();
+    const match = this.interaction.resolveResizeScale(
+      drawing,
+      this.store.getAllStrokes(),
+      handleId as "nw" | "ne" | "sw" | "se",
+      point,
+      view.width,
+      view.height,
+    );
+    if (match) {
+      this.store.setTransform(drawing.drawing_id, match, this.elapsedMs());
+      this.render();
+    }
+  }
+
+  private startDrawStroke(event: PointerEvent, point: NormalizedPoint): void {
+    const owner = this.selectedOwner();
+    if (owner === "player") this.characterOps.cancel();
+    this.pointerStartedAt = performance.now();
+    const active = this.store.getActiveDrawing(owner);
+    const stroke = this.store.addStroke({
+      owner,
+      createdAtMs: this.elapsedMs(),
+      color: owner === "player" ? "graphite-dark" : "blue-gray",
+      width: 0.004,
+      points: [{ ...point, t: 0 }],
+    });
+    this.activeDrawStroke = { stroke, pointerId: event.pointerId, lastPoint: point };
+    this.interaction.clearSelection();
+    if (owner === "player") {
+      this.options.onPlayerStartedDrawing();
+      this.record("PLAYER_STARTED_DRAWING", active?.drawing_id ?? stroke.group_id, { revision: stroke.revision }, stroke.stroke_id);
+    }
+    this.render();
+    this.publishFacts();
+  }
+
+  private endDrawStroke(): void {
+    const active = this.activeDrawStroke;
+    if (!active) return;
+    this.activeDrawStroke = null;
+    const stroke = active.stroke;
     if (stroke.owner === "player") {
-      this.options.eventRecorder.record({
-        type: "PLAYER_FINISHED_DRAWING",
-        phase_id: this.options.getCurrentPhase(),
-        drawing_id: stroke.group_id,
-        stroke_id: stroke.stroke_id,
-        payload: { point_count: stroke.points.length, revision: stroke.revision },
-      });
-      this.options.eventRecorder.record({
-        type: "PLAYER_ADDED_STROKE",
-        phase_id: this.options.getCurrentPhase(),
-        drawing_id: stroke.group_id,
-        stroke_id: stroke.stroke_id,
-        payload: { revision: stroke.revision },
-      });
-      const drawing = this.store.getDrawings().find((candidate) => candidate.drawing_id === stroke.group_id);
-      if (drawing) this.options.onPlayerFinishedDrawing({ ...drawing, bounds: { ...drawing.bounds } });
+      this.record("PLAYER_FINISHED_DRAWING", stroke.group_id, { point_count: stroke.points.length, revision: stroke.revision }, stroke.stroke_id);
+      this.record("PLAYER_ADDED_STROKE", stroke.group_id, { revision: stroke.revision }, stroke.stroke_id);
+      const drawing = this.store.getDrawing(stroke.group_id);
+      if (drawing) this.options.onPlayerFinishedDrawing(drawing);
     }
     this.updateStatus(
       `${stroke.owner === "player" ? "玩家" : "测试角色"}图层：${stroke.group_id} / ${stroke.stroke_id}，revision ${stroke.revision}。`,
     );
     this.publishFacts();
-  };
+  }
+
+  private startPinch(target: DrawingObject | null): void {
+    const [firstId, secondId] = [...this.activePointers.keys()];
+    if (firstId !== undefined && secondId !== undefined) this.pinch.start(target, firstId, secondId);
+  }
+
+  private hideActiveDrawStroke(): void {
+    if (!this.activeDrawStroke) return;
+    this.store.hideStroke(this.activeDrawStroke.stroke.stroke_id, this.elapsedMs());
+    this.activeDrawStroke = null;
+  }
+
+  private commitTransform(mode: "move" | "resize"): void {
+    if (mode === "move") this.interaction.commitMove();
+    else this.interaction.commitResize();
+    const drawingId = this.interaction.getState().selectedDrawingId;
+    const drawing = drawingId ? this.store.getDrawing(drawingId) : null;
+    if (!drawingId || !drawing) return;
+    if (mode === "move") this.record("PLAYER_MOVED_DRAWING", drawingId, { revision: drawing.revision });
+    else this.record("PLAYER_SCALED_DRAWING", drawingId, { factor: drawing.transform.scale, revision: drawing.revision });
+    this.render();
+    this.publishFacts();
+  }
+
+  private applyTransform(drawingId: string, transform: { x: number; y: number; scale: number }): DrawingObject | null {
+    const current = this.store.getDrawing(drawingId);
+    if (!current || current.visibility !== "visible") return null;
+    if (current.transform.x === transform.x && current.transform.y === transform.y && current.transform.scale === transform.scale) {
+      return current;
+    }
+    this.characterOps.cancel();
+    const updated = this.store.setTransform(drawingId, transform, this.elapsedMs());
+    if (!updated) return null;
+    if (current.transform.scale !== transform.scale) {
+      this.record("PLAYER_SCALED_DRAWING", drawingId, { factor: updated.transform.scale, revision: updated.revision });
+    } else {
+      this.record("PLAYER_MOVED_DRAWING", drawingId, {
+        delta_x: updated.transform.x - current.transform.x,
+        delta_y: updated.transform.y - current.transform.y,
+        revision: updated.revision,
+      });
+    }
+    this.render();
+    this.publishFacts();
+    return updated;
+  }
 
   private readonly undo = (): void => {
-    const owner = this.selectedOwner();
-    const stroke = this.store.undoLastVisible(owner);
+    const owner = this.selectedOwner();    const stroke = this.store.undoLastVisible(owner);
     if (!stroke) {
       this.updateStatus(owner === "player" ? "玩家图层没有可撤销的笔迹。" : "测试角色图层没有可撤销的笔迹。");
       return;
     }
     if (owner === "player") {
-      this.options.eventRecorder.record({
-        type: "PLAYER_UNDONE_STROKE",
-        phase_id: this.options.getCurrentPhase(),
-        drawing_id: stroke.group_id,
-        stroke_id: stroke.stroke_id,
-        payload: { revision: stroke.revision },
-      });
+      this.interaction.clearSelection();
+      this.record("PLAYER_UNDONE_STROKE", stroke.group_id, { revision: stroke.revision }, stroke.stroke_id);
     }
     this.render();
     this.updateStatus(
@@ -285,7 +435,7 @@ export class CanvasSystem {
 
   private readonly finishDrawing = (): void => {
     const owner = this.selectedOwner();
-    if (this.activeStroke?.owner === owner) {
+    if (this.activeDrawStroke?.stroke.owner === owner) {
       this.updateStatus("请先抬起指针，再结束当前画作。");
       return;
     }
@@ -298,32 +448,51 @@ export class CanvasSystem {
     this.publishFacts();
   };
 
-  private selectedOwner(): Owner {
-    return this.options.ownerSelect.value === "character" ? "character" : "player";
+  private record(
+    type: CanvasEventType,
+    drawingId: string,
+    payload: Record<string, unknown>,
+    strokeId?: string,
+  ): void {
+    this.options.eventRecorder.record({
+      type,
+      phase_id: this.options.getCurrentPhase(),
+      drawing_id: drawingId,
+      ...(strokeId ? { stroke_id: strokeId } : {}),
+      payload,
+    });
   }
 
-  private pointFromEvent(event: PointerEvent, elapsedMs: number): StrokePoint {
+  private viewSizePx(): { width: number; height: number } {
+    const rect = this.options.canvas.getBoundingClientRect();
+    return { width: Math.max(1, rect.width), height: Math.max(1, rect.height) };
+  }
+
+  private selectedOwner(): Owner {
+    return this.options.ownerSelect?.value === "character" ? "character" : "player";
+  }
+
+  private pointFromEvent(event: PointerEvent): NormalizedPoint {
     const rect = this.options.canvas.getBoundingClientRect();
     return {
       x: Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)),
       y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
-      t: Math.max(0, Math.round(elapsedMs)),
     };
   }
 
   private publishFacts(): void {
-    this.options.onFactsChanged(
-      this.store.getDrawings(),
-      this.store.getAllStrokes(),
-      this.options.eventRecorder.getEvents(),
-    );
+    this.options.onFactsChanged(this.store.getDrawings(), this.store.getAllStrokes(), this.options.eventRecorder.getEvents());
   }
 
   private render(): void {
-    this.renderer.render(this.store.getVisibleStrokes(), this.store.getDrawings());
+    this.renderer.render(this.store.getVisibleStrokes(), this.store.getDrawings(), this.interaction.getState().selectedDrawingId);
   }
 
   private updateStatus(message: string): void {
     this.options.status.textContent = message;
+  }
+
+  private elapsedMs(): number {
+    return Math.round(performance.now() - this.sessionStartedAt);
   }
 }

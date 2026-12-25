@@ -44,6 +44,16 @@ export class GameFlow {
     return PHASE_SEQUENCE[this.currentIndex + 1] ?? null;
   }
 
+  public handleEvent(event: GameEvent): PhaseId | null {
+    const completion = this.options.phaseStateMachine.handleEvent(event);
+    return completion ? this.advance(completion.reason) : null;
+  }
+
+  public update(deltaTimeMs: number): PhaseId | null {
+    const completion = this.options.phaseStateMachine.update(deltaTimeMs);
+    return completion ? this.advance(completion.reason) : null;
+  }
+
   public canAdvance(): boolean {
     return this.currentIndex >= 0 && this.currentIndex < PHASE_SEQUENCE.length - 1;
   }

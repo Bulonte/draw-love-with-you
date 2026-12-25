@@ -13,6 +13,7 @@ export interface PhaseHandler {
   update(deltaTimeMs: number): void;
   handleEvent(event: GameEvent): PhaseComplete | null;
   exit(next: PhaseId): void;
+  consumeCompletion?(): PhaseComplete | null;
 }
 
 export class PhaseStateMachine {
@@ -30,8 +31,12 @@ export class PhaseStateMachine {
     this.handlers[phase]?.enter(this.context);
   }
 
-  public update(deltaTimeMs: number): void {
-    if (this.current) this.handlers[this.current]?.update(deltaTimeMs);
+  public update(deltaTimeMs: number): PhaseComplete | null {
+    if (!this.current) return null;
+    const handler = this.handlers[this.current];
+    if (!handler) return null;
+    handler.update(deltaTimeMs);
+    return handler.consumeCompletion?.() ?? null;
   }
 
   public handleEvent(event: GameEvent): PhaseComplete | null {
