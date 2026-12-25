@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>我爱你，怎么画？</title>
+    <link rel="stylesheet" href="/styles/main.css" />
+  </head>
+  <body>
+    <main class="stage">
+      <header class="toolbar" aria-label="绘画工具">
+        <label for="owner">当前绘画图层</label>
+        <select id="owner">
+          <option value="player">玩家</option>
+          <option value="character">小家伙（测试图层）</option>
+        </select>
+        <button id="undo" type="button">撤销当前图层最后一笔</button>
+        <button id="restore" type="button">恢复最近一笔</button>
+        <button id="move-left" type="button">画作左移</button>
+        <button id="move-right" type="button">画作右移</button>
+        <button id="scale-up" type="button">画作放大</button>
+        <button id="scale-down" type="button">画作缩小</button>
+        <button id="finish-drawing" type="button">完成当前画作</button>
+        <button id="export-png" type="button">导出 PNG</button>
+        <button id="export-events" type="button">导出事件</button>
+      </header>
+      <section class="toolbar" aria-label="游戏流程测试">
+        <p id="phase-status" class="status" aria-live="polite">阶段尚未开始。</p>
+        <button id="advance-phase" type="button">继续</button>
+      </section>
+      <div class="paper-stack" aria-label="绘画纸面">
+        <canvas id="paper" aria-label="玩家绘画纸面"></canvas>
+        <canvas id="character-layer" aria-hidden="true"></canvas>
+      </div>
+      <p id="status" class="status" aria-live="polite">选择图层后开始绘画。</p>
+      <p id="memory-status" class="status" aria-live="polite">暂无可回调记忆素材。</p>
+      <pre id="event-log" class="event-log" aria-label="最近记录事件"></pre>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
