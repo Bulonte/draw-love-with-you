@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"strings"
 	"sync"
@@ -32,10 +33,13 @@ type Server struct {
 }
 
 // New creates a server with the selected initial mode.
-func New(config Config) *Server {
+func New(config Config, frontend ...fs.FS) *Server {
 	server := &Server{mode: config.Mode, mux: http.NewServeMux()}
 	server.mux.HandleFunc("GET /api/health", server.handleHealth)
 	server.mux.HandleFunc("POST /api/mode", server.handleMode)
+	if len(frontend) > 0 && frontend[0] != nil {
+		server.mux.Handle("GET /", StaticHandler(frontend[0]))
+	}
 	return server
 }
 

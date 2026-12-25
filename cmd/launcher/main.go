@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -26,8 +28,18 @@ func main() {
 		log.Fatalf("listen on %s:%d: %v", config.Host, config.Port, err)
 	}
 
+	var frontend fs.FS
+	if _, err := os.Stat(filepath.Join("web", "dist", "index.html")); err == nil {
+		frontend, err = fs.Sub(os.DirFS("."), filepath.ToSlash(filepath.Join("web", "dist")))
+		if err != nil {
+			log.Fatalf("open frontend assets: %v", err)
+		}
+	} else {
+		log.Printf("frontend assets unavailable; serving API only: %v", err)
+	}
+
 	httpServer := &http.Server{
-		Handler:           server.New(config).Handler(),
+		Handler:           server.New(config, frontend).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       config.RequestTimeout,
 		WriteTimeout:      config.RequestTimeout,
