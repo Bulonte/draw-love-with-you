@@ -17,7 +17,9 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
+      - name: Check Go formatting
+        run: test -z "$(gofmt -l cmd server web/embed.go)"
       - name: Run tests
         run: go test ./...
       - name: Run race detector
@@ -26,3 +28,31 @@ jobs:
         run: go vet ./...
       - name: Build
         run: go build ./...
+      - name: Cross-compile Windows API launcher (not a release)
+        run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o "$RUNNER_TEMP/launcher.exe" ./cmd/launcher
+
+  package-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Reject missing and placeholder builds; package a test fixture only
+        shell: pwsh
+        run: |
+          function Assert-Rejected($expected) {
+            try { ./scripts/build-windows.ps1 }
+            catch { if ($_.Exception.Message -match $expected) { return }; throw }
+            throw 'Unexpected packaging success'
+          }
+          Assert-Rejected 'Missing web/dist/index.html'
+          New-Item -ItemType Directory web/dist/assets -Force
+          Copy-Item server/frontend-placeholder/index.html web/dist/index.html
+          Assert-Rejected 'placeholder'
+          Set-Content web/dist/index.html '<script src="/assets/test.js"></script>'
+          Assert-Rejected 'Missing Vite JavaScript'
+          Set-Content web/dist/assets/test.js '/* CI fixture only */'
+          ./scripts/build-windows.ps1
+          if (!(Test-Path artifacts/draw-love-with-you.exe)) { throw 'Missing test EXE' }

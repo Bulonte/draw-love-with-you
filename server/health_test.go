@@ -69,8 +69,12 @@ func TestModeEndpointRejectsInvalidPayload(t *testing.T) {
 		wantStatus  int
 	}{
 		{name: "invalid mode", contentType: "application/json", body: `{"mode":"other","request_id":"req-9"}`, wantStatus: http.StatusBadRequest},
+		{name: "mode body too large", contentType: "application/json", body: `{"mode":"live","padding":"` + strings.Repeat("x", 2048) + `"}`, wantStatus: http.StatusBadRequest},
 		{name: "invalid json", contentType: "application/json", body: `{`, wantStatus: http.StatusBadRequest},
 		{name: "wrong content type", contentType: "text/plain", body: `{"mode":"demo"}`, wantStatus: http.StatusBadRequest},
+		{name: "unknown field", contentType: "application/json", body: `{"mode":"live","extra":true}`, wantStatus: http.StatusBadRequest},
+		{name: "trailing json", contentType: "application/json", body: `{"mode":"live"}{"mode":"demo"}`, wantStatus: http.StatusBadRequest},
+		{name: "body too large", contentType: "application/json", body: `{"mode":"live","padding":"` + strings.Repeat("x", 2048) + `"}`, wantStatus: http.StatusBadRequest},
 	}
 
 	for _, test := range tests {
@@ -91,6 +95,15 @@ func TestModeEndpointRejectsInvalidPayload(t *testing.T) {
 				if payload.Code != "MODE_NOT_FOUND" || payload.RequestID != "req-9" {
 					t.Fatalf("error payload = %+v, want MODE_NOT_FOUND with request_id", payload)
 				}
+			}
+			health := httptest.NewRecorder()
+			server.Handler().ServeHTTP(health, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+			var current healthResponse
+			if err := json.Unmarshal(health.Body.Bytes(), &current); err != nil {
+				t.Fatal(err)
+			}
+			if current.Mode != ModeDemo {
+				t.Fatalf("mode changed to %q after rejected request, want demo", current.Mode)
 			}
 		})
 	}

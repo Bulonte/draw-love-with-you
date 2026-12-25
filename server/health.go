@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"io"
 	"io/fs"
 	"net/http"
 	"strings"
@@ -75,6 +76,10 @@ func (server *Server) handleMode(writer http.ResponseWriter, request *http.Reque
 	var payload modeRequest
 	if err := decoder.Decode(&payload); err != nil {
 		writeError(writer, http.StatusBadRequest, "BAD_REQUEST", "Request body must contain a valid mode", requestID)
+		return
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		writeError(writer, http.StatusBadRequest, "BAD_REQUEST", "Request body must contain exactly one JSON object", requestID)
 		return
 	}
 	if payload.RequestID != "" {

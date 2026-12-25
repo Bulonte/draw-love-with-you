@@ -11,6 +11,13 @@ import (
 
 const indexFile = "index.html"
 
+// HasEmbeddedFrontend applies the same entry check to embedded and disk assets.
+func HasEmbeddedFrontend(filesystem fs.FS) bool {
+	content, err := fs.ReadFile(filesystem, indexFile)
+	return err == nil && strings.TrimSpace(string(content)) != "" &&
+		!strings.Contains(strings.ToLower(string(content)), "data-draw-love-placeholder")
+}
+
 // StaticHandler serves a frontend filesystem rooted at its index.html.
 // A nil filesystem is allowed and leaves the API-only server operational.
 func StaticHandler(filesystem fs.FS) http.Handler {

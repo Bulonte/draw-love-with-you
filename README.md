@@ -125,7 +125,7 @@ Windows 启动程序 (Go)
 
 ## 快速开始
 
-> 仓库目前处于原型开发期，脚手架完成前以下命令是目标命令，请以仓库内实际脚本为准。
+> 当前交付范围是 Go 本地 API 与静态资源托管骨架。`web/` 尚无 Vite 工程，仓库中的 HTML 是明确标注的占位页，不是可玩的 Demo。真实模型也未接入。
 
 ### 环境要求
 
@@ -133,23 +133,21 @@ Windows 启动程序 (Go)
 - Go（版本见 `.go-version`，脚手架生成后）
 - Windows 10/11（首版）
 
-### 本地开发
+### Go API 本地运行
 
-```bash
-# 1) 安装前端依赖
-npm install
-
-# 2) 启动（前端热更新 + Go 本地服务）
-npm run dev
-
-# 3) 打开浏览器（Go 服务默认只监听 127.0.0.1，端口自动选择，到期可在控制台查看）
-#    GET /api/health 可查看服务与模型模式：live / demo
+```powershell
+cd draw-love-with-you
+go run ./cmd/launcher
 ```
+
+默认监听 `127.0.0.1` 的动态端口，Go 会在日志中显示地址。由于默认嵌入资源是占位页，启动器不会自动打开浏览器，API 仍可用：`GET /api/health`、`POST /api/mode`、`POST /api/analyze`。Go 当前默认 `demo`，但这只是接口的确定性演示响应，不代表已有可玩的前端 Demo。仓库尚无 `package.json`、Vite 配置或 `web/dist`，因此目前没有可运行的 `npm run dev` 步骤。
 
 ### 打包为单文件 EXE
 
-```bash
-npm run build   # 构建 web/dist，并由 Go embed 嵌入，最终产出单个 Windows EXE
+```powershell
+# 当前脚本拒绝缺失/空白/占位 index.html 或缺少 Vite JS 资源的产物。
+# 前端工程完成并生成 web/dist 后，在 Windows PowerShell 运行：
+.\scripts\build-windows.ps1
 ```
 
 双击 EXE 后会自动选择可用端口、启动本地服务并在浏览器打开游戏页。正式演示包请优先验证 `Deterministic Demo` 模式可完整通关。
