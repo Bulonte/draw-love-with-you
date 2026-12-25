@@ -19,8 +19,8 @@ func TestLoadConfigDefaultsToLoopbackDemo(t *testing.T) {
 	if config.Mode != ModeDemo {
 		t.Fatalf("Mode = %q, want %q", config.Mode, ModeDemo)
 	}
-	if config.RequestTimeout != 10*time.Second {
-		t.Fatalf("RequestTimeout = %s, want 10s", config.RequestTimeout)
+	if config.RequestTimeout != 8*time.Second {
+		t.Fatalf("RequestTimeout = %s, want 8s", config.RequestTimeout)
 	}
 }
 

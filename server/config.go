@@ -12,7 +12,7 @@ const (
 	defaultHost           = "127.0.0.1"
 	defaultPort           = 0
 	defaultMode           = ModeDemo
-	defaultRequestTimeout = 10 * time.Second
+	defaultRequestTimeout = 8 * time.Second
 	maxPort               = 65535
 )
 
