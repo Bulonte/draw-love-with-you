@@ -3,7 +3,10 @@ import { CharacterController, CharacterVisual } from "./character/index.js";
 import { GameFlow, PhaseStateMachine, createPhaseHandlers, getPhaseCopy, TimedPhaseHandler } from "./game/index.js";
 import { EventRecorder, MemoryBuilder, MemorySelector } from "./memory/index.js";
 import type { ActionIntent, DrawingObject, PhaseId } from "./shared/contracts.js";
+import { CHARACTER_ACTIONS } from "./shared/contracts.js";
 import { AudioCuePlayer } from "./audio/index.js";
+import { HttpAiClient, type AnalyzeResult } from "./ai/index.js";
+import { AiDebugPanel } from "./debug/AiDebugPanel.js";
 
 function requireElement<T extends HTMLElement>(id: string, ctor: new () => T): T {
   const element = document.getElementById(id);
@@ -36,6 +39,74 @@ let canvasSystem: CanvasSystem | null = null;
 let characterController: CharacterController | null = null;
 let characterVisualTimer: number | null = null;
 const recalledMemoryIds = new Set<string>();
+let sessionNumber = 1;
+let activeAnalyze: AbortController | null = null;
+const aiDebug = new AiDebugPanel(() => ({ phase: gameFlow.getCurrentPhase() ?? "BOOT", drawings: canvasSystem?.getDrawings().map((drawing) => ({ drawing_id: drawing.drawing_id, revision: drawing.revision })) ?? [], events: eventRecorder.getEvents().map((event) => `${event.event_id} ${event.type}`) }));
+const aiStatus = document.createElement("p");
+aiStatus.className = "status";
+aiStatus.setAttribute("aria-live", "polite");
+aiStatus.textContent = "AI 状态检查中……";
+status.insertAdjacentElement("afterend", aiStatus);
+const aiClient = new HttpAiClient({ onState: (state) => {
+  aiStatus.textContent = state.fallback
+    ? `${state.mode === "demo" ? "演示模式" : "在线模式"} · 本地降级动作${state.message ? `（${state.message}）` : ""}`
+    : `${state.mode === "demo" ? "演示模式" : "在线模式"} · 已连接`;
+  aiDebug.updateMode(state.mode, state.fallback, state.message);
+}, onTrace: (trace) => aiDebug.recordTrace(trace) });
+void aiClient.getHealth().then((health) => {
+  aiStatus.textContent = `${health.mode === "demo" ? "演示模式" : "在线模式"} · ${health.ai_available ? "AI 可用" : "使用演示/本地动作"}`;
+  aiDebug.updateMode(health.mode, !health.ai_available);
+}).catch(() => {
+  aiStatus.textContent = "服务未连接 · 需要时使用本地降级动作";
+  aiDebug.updateMode("demo", true, "服务未连接");
+});
+
+function consumeAnalyzeResult(result: AnalyzeResult): void {
+  const drawing = canvasSystem?.getDrawing(result.drawingId);
+  if (!drawing || gameFlow.getCurrentPhase() !== result.phaseId || drawing.revision !== result.revision) {
+    eventRecorder.record({ type: "PLAYER_CORRECTED_INTERPRETATION", phase_id: gameFlow.getCurrentPhase() ?? "BOOT", drawing_id: result.drawingId, payload: { stale: true, request_id: result.requestId, revision: result.revision } });
+    return;
+  }
+  if (result.action && !characterController?.act(result.action)) {
+    status.textContent = "小家伙暂时没能开始回应，你可以继续画。";
+    return;
+  }
+  if (result.action) {
+    status.textContent = result.fallback ? "小家伙安静地看着这张画，等你继续。" : "小家伙正在观察这张画……";
+    setCharacterVisualState("observing");
+  } else {
+    const phase = gameFlow.getCurrentPhase();
+    if (phase && ["IDENTITY", "GIFT_MISUNDERSTANDING", "CHARACTER_HABIT", "CO_CREATION", "PLAYER_MOMENT"].includes(phase)) {
+      actOnDrawing(drawing, phase);
+    }
+  }
+  processNewEvents();
+}
+
+function analyzeDrawing(drawing: DrawingObject): void {
+  if (!canvasSystem || drawing.owner !== "player" || drawing.visibility !== "visible") return;
+  activeAnalyze?.abort();
+  const controller = new AbortController();
+  activeAnalyze = controller;
+  const dataUrl = canvasSystem.exportPng();
+  const imageBase64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+  const phase = gameFlow.getCurrentPhase();
+  if (!phase) return;
+  void aiClient.analyze({
+    sessionId: `run-${sessionNumber}`, phaseId: phase, drawingId: drawing.drawing_id, revision: drawing.revision,
+    owner: drawing.owner, imageBase64, characterState: "curious", recentEvents: eventRecorder.getEvents().slice(-20).map((event) => event.type),
+    memories: memoryBuilder.build(canvasSystem.getDrawings(), canvasSystem.getAllStrokes(), eventRecorder.getEvents()).slice(0, 3).map((memory) => ({ memory_id: memory.memory_id, summary: `${memory.character_interpretation}; ${memory.character_action}; ${memory.outcome}`.slice(0, 500) })),
+    allowedActions: [...CHARACTER_ACTIONS],
+  }, controller.signal).then(consumeAnalyzeResult).catch((error: unknown) => {
+    if (error instanceof DOMException && error.name === "AbortError") return;
+    status.textContent = "分析暂不可用，你可以继续绘画。";
+    const currentPhase = gameFlow.getCurrentPhase();
+    if (currentPhase && ["IDENTITY", "GIFT_MISUNDERSTANDING", "CHARACTER_HABIT", "CO_CREATION", "PLAYER_MOMENT"].includes(currentPhase)) {
+      actOnDrawing(drawing, currentPhase);
+    }
+    processNewEvents();
+  });
+}
 
 function setCharacterVisualState(state: "idle" | "observing" | "trying" | "interrupted"): void {
   if (characterVisualTimer !== null) window.clearTimeout(characterVisualTimer);
@@ -141,6 +212,8 @@ canvasSystem = new CanvasSystem({
   getCurrentPhase: () => gameFlow.getCurrentPhase() ?? "BOOT",
   onCharacterStrokeAdded: () => { processNewEvents(); canvasSystem?.refreshFacts(); },
   onPlayerStartedDrawing: () => {
+    activeAnalyze?.abort();
+    activeAnalyze = null;
     audioCuePlayer.play("paper_touch");
     const interrupted = characterController?.isBusy() ?? false;
     characterController?.interrupt();
@@ -150,8 +223,7 @@ canvasSystem = new CanvasSystem({
     const phase = gameFlow.getCurrentPhase();
     if (!phase) return;
     audioCuePlayer.play("character_notice");
-    if (["IDENTITY", "GIFT_MISUNDERSTANDING", "CHARACTER_HABIT", "CO_CREATION", "PLAYER_MOMENT"].includes(phase)) actOnDrawing(drawing, phase);
-    processNewEvents();
+    if (["IDENTITY", "GIFT_MISUNDERSTANDING", "CHARACTER_HABIT", "CO_CREATION", "PLAYER_MOMENT"].includes(phase)) analyzeDrawing(drawing);
   },
   onFactsChanged: (drawings, strokes, events) => {
     const memories = memoryBuilder.build(drawings, strokes, events, recalledMemoryIds);

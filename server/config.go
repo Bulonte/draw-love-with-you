@@ -22,6 +22,7 @@ type Config struct {
 	Port           int
 	Mode           Mode
 	RequestTimeout time.Duration
+	Upstream       UpstreamConfig
 }
 
 // LoadConfig reads and validates local server settings.
@@ -62,6 +63,15 @@ func LoadConfig() (Config, error) {
 			return Config{}, fmt.Errorf("DRAW_LOVE_REQUEST_TIMEOUT must be a positive duration")
 		}
 		config.RequestTimeout = timeout
+	}
+
+	config.Upstream = UpstreamConfig{
+		Endpoint:     strings.TrimSpace(os.Getenv("DRAW_LOVE_UPSTREAM_ENDPOINT")),
+		APIKey:       strings.TrimSpace(os.Getenv("DRAW_LOVE_UPSTREAM_API_KEY")),
+		APIKeyHeader: strings.TrimSpace(os.Getenv("DRAW_LOVE_UPSTREAM_API_KEY_HEADER")),
+	}
+	if err := config.Upstream.Validate(); err != nil {
+		return Config{}, err
 	}
 
 	return config, nil

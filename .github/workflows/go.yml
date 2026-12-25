@@ -18,6 +18,20 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci --prefix web
+      - name: Check frontend types
+        run: npm --prefix web run typecheck
+      - name: Test AI client and revision races
+        run: npm --prefix web run test
+      - name: Build frontend
+        run: npm --prefix web run build
       - name: Check Go formatting
         run: test -z "$(gofmt -l cmd server web/embed.go)"
       - name: Run tests
