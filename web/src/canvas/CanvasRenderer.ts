@@ -1,4 +1,4 @@
-import type { Owner, Stroke } from "../shared/contracts.js";
+import type { DrawingObject, Owner, Stroke } from "../shared/contracts.js";
 
 const PAPER_COLOR = "#fffdf6";
 const OWNER_COLORS: Record<Owner, string> = {
@@ -22,8 +22,9 @@ export class CanvasRenderer {
     this.canvas.height = Math.max(1, Math.round(rect.height * dpr));
   }
 
-  public render(strokes: readonly Stroke[]): void {
+  public render(strokes: readonly Stroke[], drawings: readonly DrawingObject[] = []): void {
     const ctx = this.context;
+    const drawingsById = new Map(drawings.map((drawing) => [drawing.drawing_id, drawing]));
     const width = this.canvas.width;
     const height = this.canvas.height;
     ctx.fillStyle = PAPER_COLOR;
@@ -37,8 +38,10 @@ export class CanvasRenderer {
         ctx.lineWidth = Math.max(1, stroke.width * width);
         ctx.beginPath();
         stroke.points.forEach((point, index) => {
-          const x = point.x * width;
-          const y = point.y * height;
+          const drawing = drawingsById.get(stroke.group_id);
+          const transform = drawing?.transform ?? { x: 0, y: 0, scale: 1 };
+          const x = (transform.x + (point.x - 0.5) * transform.scale + 0.5) * width;
+          const y = (transform.y + (point.y - 0.5) * transform.scale + 0.5) * height;
           if (index === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         });

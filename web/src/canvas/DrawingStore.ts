@@ -6,6 +6,7 @@ export interface NewStrokeInput {
   color: string;
   width: number;
   points: StrokePoint[];
+  drawingId?: string;
 }
 
 export class DrawingStore {
@@ -16,7 +17,10 @@ export class DrawingStore {
   private nextStrokeNumber = 1;
 
   public addStroke(input: NewStrokeInput): Stroke {
-    const drawing = this.getOrCreateActiveDrawing(input.owner, input.createdAtMs);
+    const drawing = input.drawingId
+      ? this.findDrawing(input.drawingId)
+      : this.getOrCreateActiveDrawing(input.owner, input.createdAtMs);
+    if (!drawing) throw new Error(`Drawing does not exist: ${input.drawingId}`);
     drawing.revision += 1;
     drawing.last_modified_at_ms = input.createdAtMs;
     const stroke: Stroke = {
@@ -68,6 +72,40 @@ export class DrawingStore {
     return stroke;
   }
 
+  public restoreStroke(strokeId: string, modifiedAtMs: number): Stroke | null {
+    const stroke = this.strokes.find((candidate) => candidate.stroke_id === strokeId);
+    if (!stroke || stroke.visibility === "visible") return null;
+    const drawing = this.findDrawing(stroke.group_id);
+    if (!drawing) return null;
+    stroke.visibility = "visible";
+    drawing.revision += 1;
+    drawing.last_modified_at_ms = modifiedAtMs;
+    this.syncRevision(drawing);
+    this.recalculateBounds(drawing);
+    return stroke;
+  }
+
+  public moveDrawing(drawingId: string, deltaX: number, deltaY: number, modifiedAtMs: number): DrawingObject | null {
+    const drawing = this.findDrawing(drawingId);
+    if (!drawing || drawing.visibility !== "visible") return null;
+    drawing.transform.x = Math.min(1, Math.max(-1, drawing.transform.x + deltaX));
+    drawing.transform.y = Math.min(1, Math.max(-1, drawing.transform.y + deltaY));
+    drawing.revision += 1;
+    drawing.last_modified_at_ms = modifiedAtMs;
+    this.syncRevision(drawing);
+    return drawing;
+  }
+
+  public scaleDrawing(drawingId: string, factor: number, modifiedAtMs: number): DrawingObject | null {
+    const drawing = this.findDrawing(drawingId);
+    if (!drawing || drawing.visibility !== "visible" || !Number.isFinite(factor)) return null;
+    drawing.transform.scale = Math.min(3, Math.max(0.25, drawing.transform.scale * factor));
+    drawing.revision += 1;
+    drawing.last_modified_at_ms = modifiedAtMs;
+    this.syncRevision(drawing);
+    return drawing;
+  }
+
   public finishCurrentDrawing(owner: Owner): DrawingObject | null {
     const drawingId = this.activeDrawingByOwner.get(owner);
     if (!drawingId) return null;
@@ -84,11 +122,18 @@ export class DrawingStore {
   }
 
   public getDrawings(): readonly DrawingObject[] {
-    return this.drawings;
+    return this.drawings.map((drawing) => ({
+      ...drawing,
+      stroke_ids: [...drawing.stroke_ids],
+      bounds: { ...drawing.bounds },
+      transform: { ...drawing.transform },
+      semantic_candidates: drawing.semantic_candidates.map((candidate) => ({ ...candidate })),
+    }));
   }
 
   public getDrawing(drawingId: string): DrawingObject | null {
-    return this.findDrawing(drawingId) ?? null;
+    const drawing = this.findDrawing(drawingId);
+    return drawing ? { ...drawing, stroke_ids: [...drawing.stroke_ids], bounds: { ...drawing.bounds }, transform: { ...drawing.transform }, semantic_candidates: [...drawing.semantic_candidates] } : null;
   }
 
   public getActiveDrawing(owner: Owner): DrawingObject | null {
