@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -120,14 +121,34 @@ func (server *Server) handleAnalyze(writer http.ResponseWriter, request *http.Re
 
 	server.modeMu.RLock()
 	mode := server.mode
+	upstream := server.upstream
 	server.modeMu.RUnlock()
 	if mode != ModeDemo {
-		writeJSON(writer, http.StatusOK, fallbackAnalyzeResponse(payload, ModeLive))
+		if upstream == nil {
+			writeJSON(writer, http.StatusOK, fallbackAnalyzeResponse(payload, ModeLive, ""))
+			return
+		}
+		callCtx, cancel := context.WithTimeout(request.Context(), server.upstreamTimeout())
+		defer cancel()
+		upstreamResponse, err := upstream.Analyze(callCtx, payload)
+		if err == nil {
+			if validationErr := validateAnalyzeResponse(payload, upstreamResponse); validationErr != nil {
+				writeJSON(writer, http.StatusOK, fallbackAnalyzeResponse(payload, ModeLive, classifyUpstreamError(validationErr)))
+				return
+			}
+		} else {
+			// Only fixed, provider-neutral messages are returned to the frontend.
+			writeJSON(writer, http.StatusOK, fallbackAnalyzeResponse(payload, ModeLive, classifyUpstreamError(err)))
+			return
+		}
+		upstreamResponse.Mode = ModeLive
+		upstreamResponse.Fallback = false
+		writeJSON(writer, http.StatusOK, upstreamResponse)
 		return
 	}
 	response := demoAnalyzeResponse(payload)
 	if err := validateAnalyzeResponse(payload, response); err != nil {
-		response = fallbackAnalyzeResponse(payload, ModeDemo)
+		response = fallbackAnalyzeResponse(payload, ModeDemo, "")
 	}
 	writeJSON(writer, http.StatusOK, response)
 }
@@ -202,7 +223,10 @@ func demoAnalyzeResponse(payload analyzeRequest) analyzeResponse {
 	}
 }
 
-func fallbackAnalyzeResponse(payload analyzeRequest, mode Mode) analyzeResponse {
+func fallbackAnalyzeResponse(payload analyzeRequest, mode Mode, reason string) analyzeResponse {
+	// reason is intentionally not serialized: upstream error text must never
+	// reach the frontend, logs or response bodies.
+	_ = reason
 	fallbackAction := selectAllowedAction(payload.AllowedActions, "LOOK_AT_DRAWING", "HESITATE", "WAIT_FOR_PLAYER", "TILT_HEAD", "IDLE")
 	return analyzeResponse{
 		RequestID: payload.RequestID, PhaseID: payload.PhaseID, DrawingID: payload.DrawingID,

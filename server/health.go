@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Mode describes how AI-backed behavior is served to the frontend.
@@ -33,14 +34,23 @@ type modeRequest struct {
 
 // Server exposes the local HTTP API.
 type Server struct {
-	modeMu sync.RWMutex
-	mode   Mode
-	mux    *http.ServeMux
+	modeMu         sync.RWMutex
+	mode           Mode
+	upstream       UpstreamClient
+	requestTimeout time.Duration
+	mux            *http.ServeMux
 }
 
 // New creates a server with the selected initial mode.
 func New(config Config, frontend ...fs.FS) *Server {
-	server := &Server{mode: config.Mode, mux: http.NewServeMux()}
+	server := &Server{
+		mode:           config.Mode,
+		requestTimeout: config.RequestTimeout,
+		mux:            http.NewServeMux(),
+	}
+	if config.Upstream.ready() {
+		server.upstream = newJSONUpstreamClient(config.Upstream, config.RequestTimeout)
+	}
 	server.mux.HandleFunc("GET /api/health", server.handleHealth)
 	server.mux.HandleFunc("POST /api/mode", server.handleMode)
 	server.mux.HandleFunc("POST /api/analyze", server.handleAnalyze)
@@ -48,6 +58,28 @@ func New(config Config, frontend ...fs.FS) *Server {
 		server.mux.Handle("GET /", StaticHandler(frontend[0]))
 	}
 	return server
+}
+
+// SetUpstream installs a provider-specific Live AI client for tests or a
+// future vendor adapter. Passing nil disables Live upstream calls.
+func (server *Server) SetUpstream(upstream UpstreamClient) {
+	server.modeMu.Lock()
+	server.upstream = upstream
+	server.modeMu.Unlock()
+}
+
+func (server *Server) currentUpstream() UpstreamClient {
+	server.modeMu.RLock()
+	upstream := server.upstream
+	server.modeMu.RUnlock()
+	return upstream
+}
+
+func (server *Server) upstreamTimeout() time.Duration {
+	if server.requestTimeout > 0 {
+		return server.requestTimeout
+	}
+	return defaultRequestTimeout
 }
 
 // Handler returns the HTTP handler for the local API.
@@ -60,7 +92,8 @@ func (server *Server) handleHealth(writer http.ResponseWriter, request *http.Req
 	mode := server.mode
 	server.modeMu.RUnlock()
 
-	writeJSON(writer, http.StatusOK, healthResponse{Mode: mode, AIAvailable: false})
+	available := mode == ModeLive && server.currentUpstream() != nil
+	writeJSON(writer, http.StatusOK, healthResponse{Mode: mode, AIAvailable: available})
 }
 
 func (server *Server) handleMode(writer http.ResponseWriter, request *http.Request) {
