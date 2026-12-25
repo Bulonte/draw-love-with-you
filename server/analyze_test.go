@@ -63,6 +63,36 @@ func TestAnalyzeDemoIsDeterministicAndEchoesIdentity(t *testing.T) {
 	}
 }
 
+func TestAnalyzeDemoRespectsRequestedActionWhitelist(t *testing.T) {
+	server := New(Config{Mode: ModeDemo})
+	body := testAnalyzeRequest(t, "CO_CREATION", 1)
+	body = strings.Replace(body, `"TRY_USE_DRAWING","LOOK_AT_DRAWING","TILT_HEAD"`, `"TILT_HEAD"`, 1)
+	response := postAnalyze(server, body)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", response.Code, response.Body.String())
+	}
+	var payload analyzeResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.SuggestedAction != "TILT_HEAD" {
+		t.Fatalf("suggested_action = %q, want TILT_HEAD", payload.SuggestedAction)
+	}
+}
+
+func TestAnalyzeResponseValidatorRejectsOutOfContractResponse(t *testing.T) {
+	requestBody := testAnalyzeRequest(t, "CO_CREATION", 1)
+	var request analyzeRequest
+	if err := json.Unmarshal([]byte(requestBody), &request); err != nil {
+		t.Fatal(err)
+	}
+	response := demoAnalyzeResponse(request)
+	response.SuggestedAction = "PUSH_DRAWING_TO_PLAYER"
+	if err := validateAnalyzeResponse(request, response); err == nil {
+		t.Fatal("validator accepted action that was not requested")
+	}
+}
+
 func TestAnalyzeLiveWithoutUpstreamReturnsFallback(t *testing.T) {
 	server := New(Config{Mode: ModeLive})
 	response := postAnalyze(server, testAnalyzeRequest(t, "CO_CREATION", 1))

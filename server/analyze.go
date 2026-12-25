@@ -125,7 +125,11 @@ func (server *Server) handleAnalyze(writer http.ResponseWriter, request *http.Re
 		writeJSON(writer, http.StatusOK, fallbackAnalyzeResponse(payload, ModeLive))
 		return
 	}
-	writeJSON(writer, http.StatusOK, demoAnalyzeResponse(payload))
+	response := demoAnalyzeResponse(payload)
+	if err := validateAnalyzeResponse(payload, response); err != nil {
+		response = fallbackAnalyzeResponse(payload, ModeDemo)
+	}
+	writeJSON(writer, http.StatusOK, response)
 }
 
 func validateAnalyzeRequest(payload analyzeRequest) error {
@@ -187,12 +191,7 @@ func demoAnalyzeResponse(payload analyzeRequest) analyzeResponse {
 	}
 	index := (len(payload.PhaseID) + payload.Revision - 1) % len(preset)
 	choice := preset[index]
-	action := "TRY_USE_DRAWING"
-	if len(payload.AllowedActions) > 0 {
-		if _, ok := containsAction(payload.AllowedActions, action); !ok {
-			action = "LOOK_AT_DRAWING"
-		}
-	}
+	action := selectAllowedAction(payload.AllowedActions, "TRY_USE_DRAWING", "LOOK_AT_DRAWING", "TILT_HEAD")
 	return analyzeResponse{
 		RequestID: payload.RequestID, PhaseID: payload.PhaseID, DrawingID: payload.DrawingID,
 		Revision: payload.Revision, Mode: ModeDemo,
@@ -204,13 +203,26 @@ func demoAnalyzeResponse(payload analyzeRequest) analyzeResponse {
 }
 
 func fallbackAnalyzeResponse(payload analyzeRequest, mode Mode) analyzeResponse {
+	fallbackAction := selectAllowedAction(payload.AllowedActions, "LOOK_AT_DRAWING", "HESITATE", "WAIT_FOR_PLAYER", "TILT_HEAD", "IDLE")
 	return analyzeResponse{
 		RequestID: payload.RequestID, PhaseID: payload.PhaseID, DrawingID: payload.DrawingID,
 		Revision: payload.Revision, Mode: mode, DrawingCandidates: []drawingCandidate{},
-		PossibleIntents: []string{}, SuggestedAction: "LOOK_AT_DRAWING",
+		PossibleIntents: []string{}, SuggestedAction: fallbackAction,
 		TargetDrawingID: payload.DrawingID, TargetPoint: targetPoint{X: 0.5, Y: 0.5},
 		DurationMS: 1200, Emotion: "hesitant", Uncertainty: "high", Fallback: true,
 	}
+}
+
+func selectAllowedAction(requested []string, preference ...string) string {
+	if len(requested) == 0 {
+		return "LOOK_AT_DRAWING"
+	}
+	for _, candidate := range preference {
+		if _, ok := containsAction(requested, candidate); ok {
+			return candidate
+		}
+	}
+	return requested[0]
 }
 
 func containsAction(actions []string, expected string) (int, bool) {
@@ -220,4 +232,51 @@ func containsAction(actions []string, expected string) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+func validateAnalyzeResponse(request analyzeRequest, response analyzeResponse) error {
+	if response.RequestID != request.RequestID || response.PhaseID != request.PhaseID ||
+		response.DrawingID != request.DrawingID || response.Revision != request.Revision {
+		return fmt.Errorf("response identity does not match request")
+	}
+	if response.Mode != ModeDemo && response.Mode != ModeLive {
+		return fmt.Errorf("response mode is invalid")
+	}
+	if len(response.DrawingCandidates) > 3 || len(response.PossibleIntents) > 5 {
+		return fmt.Errorf("response candidate limits exceeded")
+	}
+	for _, candidate := range response.DrawingCandidates {
+		if candidate.Label == "" || utf8.RuneCountInString(candidate.Label) > 64 || candidate.Confidence < 0 || candidate.Confidence > 1 {
+			return fmt.Errorf("response candidate is invalid")
+		}
+	}
+	for _, intent := range response.PossibleIntents {
+		if intent == "" || utf8.RuneCountInString(intent) > 64 {
+			return fmt.Errorf("response intent is invalid")
+		}
+	}
+	if _, ok := allowedActions[response.SuggestedAction]; !ok {
+		return fmt.Errorf("response action is not allowed")
+	}
+	if len(request.AllowedActions) > 0 {
+		if _, ok := containsAction(request.AllowedActions, response.SuggestedAction); !ok {
+			return fmt.Errorf("response action was not requested")
+		}
+	}
+	if response.TargetDrawingID != request.DrawingID {
+		return fmt.Errorf("response target drawing does not match request")
+	}
+	if response.TargetPoint.X < 0 || response.TargetPoint.X > 1 || response.TargetPoint.Y < 0 || response.TargetPoint.Y > 1 {
+		return fmt.Errorf("response target point is out of bounds")
+	}
+	if response.DurationMS < 200 || response.DurationMS > 5000 {
+		return fmt.Errorf("response duration is out of bounds")
+	}
+	if response.Emotion != "curious" && response.Emotion != "happy" && response.Emotion != "hesitant" && response.Emotion != "sad" && response.Emotion != "neutral" {
+		return fmt.Errorf("response emotion is invalid")
+	}
+	if response.Uncertainty != "low" && response.Uncertainty != "medium" && response.Uncertainty != "high" {
+		return fmt.Errorf("response uncertainty is invalid")
+	}
+	return nil
 }
