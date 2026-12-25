@@ -80,6 +80,9 @@ func staticFileName(requestPath string) (string, bool) {
 
 func setStaticHeaders(writer http.ResponseWriter, name string, content []byte) {
 	contentType := mime.TypeByExtension(path.Ext(name))
+	if strings.EqualFold(path.Ext(name), ".js") && strings.HasPrefix(contentType, "text/javascript") {
+		contentType = "application/javascript"
+	}
 	if contentType == "" {
 		contentType = http.DetectContentType(content)
 	}
