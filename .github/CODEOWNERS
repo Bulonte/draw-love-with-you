@@ -1,0 +1,28 @@
+# CODEOWNERS —— 《我爱你，怎么画？》
+# 用法：把 @your-org/xxx 替换为真实团队/成员账号。契约类路径必须由对应 OWNER 批准（开发规范 §13）。
+# 无 OWNER 文件的路径默认由 1 名非作者批准；带 OWNER 的路径至少需 OWNER 之一批准。
+
+# 游戏主流程与状态机（规范 §8）
+/web/src/game/        @your-org/game-owner
+
+# 画布与笔迹（规范 §7.1/§7.2、§10）
+/web/src/canvas/      @your-org/canvas-owner
+
+# 记忆与事件（规范 §7.3/§7.4）
+/web/src/memory/      @your-org/memory-owner
+
+# AI 客户端/校验/降级（规范 §9）
+/web/src/ai/          @your-org/ai-owner
+
+# 角色与演出白名单（规范 §9.4）
+/web/src/character/   @your-org/character-owner
+
+# Go 服务与接口契约（规范 §6）
+/server/              @your-org/server-owner
+/cmd/                 @your-org/server-owner
+
+# 数据契约夹具与契约测试（规范 §6/§7/§12）
+/tests/fixtures/      @your-org/game-owner @your-org/server-owner
+
+# 规范与架构决策（规范 §15/§19，需主策+主程双签时以 PR 规则补充）
+/docs/adr/            @your-org/game-owner @your-org/server-owner

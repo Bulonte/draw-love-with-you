@@ -1,0 +1,23 @@
+# EditorConfig —— 《我爱你，怎么画？》代码风格（开发规范 §3/§4/§5）
+# 所有编辑器自动生效；与 ESLint/Prettier/gofmt 配合，CI 门禁以工具检查为准。
+
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.go]
+# Go 统一由 gofmt 决定（tab 缩进），此处仅声明换行与字符集
+end_of_line = lf
+charset = utf-8
+
+[*.md]
+trim_trailing_whitespace = false
+
+[*.{ts,tsx,js,jsx,css,html,json,yml,yaml}]
+max_line_length = 120
