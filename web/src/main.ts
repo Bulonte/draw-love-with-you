@@ -11,11 +11,13 @@ const canvas = requireElement("paper", HTMLCanvasElement);
 const status = requireElement("status", HTMLElement);
 const ownerSelect = requireElement("owner", HTMLSelectElement);
 const undoButton = requireElement("undo", HTMLButtonElement);
+const finishDrawingButton = requireElement("finish-drawing", HTMLButtonElement);
 
 new CanvasSystem({
   canvas,
   status,
   ownerSelect,
   undoButton,
+  finishDrawingButton,
   eventRecorder: new EventRecorder(),
 });
