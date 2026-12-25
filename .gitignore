@@ -13,8 +13,8 @@ build/
 *.exe
 *.test
 *.out
-draw-love-with-you
-launcher
+/draw-love-with-you
+/launcher
 
 # Environment / secrets (开发规范 §11: 密钥禁止入库)
 .env
