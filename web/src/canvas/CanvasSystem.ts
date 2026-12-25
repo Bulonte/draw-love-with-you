@@ -1,4 +1,4 @@
-import type { Owner, Stroke, StrokePoint } from "../shared/contracts.js";
+import type { DrawingObject, GameEvent, Owner, Stroke, StrokePoint } from "../shared/contracts.js";
 import { CanvasRenderer } from "./CanvasRenderer.js";
 import { DrawingStore } from "./DrawingStore.js";
 import type { EventRecorder } from "../memory/index.js";
@@ -10,6 +10,7 @@ export interface CanvasSystemOptions {
   undoButton: HTMLButtonElement;
   finishDrawingButton: HTMLButtonElement;
   eventRecorder: EventRecorder;
+  onFactsChanged: (drawings: readonly DrawingObject[], strokes: readonly Stroke[], events: readonly GameEvent[]) => void;
 }
 
 export class CanvasSystem {
@@ -67,6 +68,7 @@ export class CanvasSystem {
       });
     }
     this.render();
+    this.publishFacts();
   };
 
   private readonly onPointerMove = (event: PointerEvent): void => {
@@ -101,6 +103,7 @@ export class CanvasSystem {
     this.updateStatus(
       `${stroke.owner === "player" ? "玩家" : "测试角色"}图层：${stroke.group_id} / ${stroke.stroke_id}，revision ${stroke.revision}。`,
     );
+    this.publishFacts();
   };
 
   private readonly undo = (): void => {
@@ -123,6 +126,7 @@ export class CanvasSystem {
     this.updateStatus(
       `已撤销 ${stroke.stroke_id}；原始笔迹保留为 hidden，${stroke.group_id} revision ${stroke.revision}。`,
     );
+    this.publishFacts();
   };
 
   private readonly finishDrawing = (): void => {
@@ -137,6 +141,7 @@ export class CanvasSystem {
       return;
     }
     this.updateStatus(`${drawing.drawing_id} 已完成，共 ${drawing.stroke_ids.length} 笔，revision ${drawing.revision}。`);
+    this.publishFacts();
   };
 
   private selectedOwner(): Owner {
@@ -150,6 +155,14 @@ export class CanvasSystem {
       y: Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height)),
       t: Math.max(0, Math.round(elapsedMs)),
     };
+  }
+
+  private publishFacts(): void {
+    this.options.onFactsChanged(
+      this.store.getDrawings(),
+      this.store.getAllStrokes(),
+      this.options.eventRecorder.getEvents(),
+    );
   }
 
   private render(): void {
