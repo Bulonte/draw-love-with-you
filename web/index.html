@@ -8,8 +8,16 @@
   </head>
   <body>
     <main class="stage">
+      <header class="toolbar" aria-label="绘画工具">
+        <label for="owner">当前绘画图层</label>
+        <select id="owner">
+          <option value="player">玩家</option>
+          <option value="character">小家伙</option>
+        </select>
+        <button id="undo" type="button">撤销当前图层最后一笔</button>
+      </header>
       <canvas id="paper" aria-label="绘画纸面"></canvas>
-      <p id="status" class="status">脚手架已就绪，等待开始绘画。</p>
+      <p id="status" class="status" aria-live="polite">选择图层后开始绘画。</p>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
