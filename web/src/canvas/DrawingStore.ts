@@ -1,4 +1,5 @@
 import type { DrawingObject, Owner, Stroke, StrokePoint } from "../shared/contracts.js";
+import { CANVAS_CONFIG } from "./CanvasConfig.js";
 
 export interface NewStrokeInput {
   owner: Owner;
@@ -72,6 +73,19 @@ export class DrawingStore {
     return stroke;
   }
 
+  public hideStroke(strokeId: string, modifiedAtMs: number): Stroke | null {
+    const stroke = this.strokes.find((candidate) => candidate.stroke_id === strokeId);
+    if (!stroke || stroke.visibility !== "visible") return null;
+    const drawing = this.findDrawing(stroke.group_id);
+    if (!drawing) return null;
+    stroke.visibility = "hidden";
+    drawing.revision += 1;
+    drawing.last_modified_at_ms = modifiedAtMs;
+    this.syncRevision(drawing);
+    this.recalculateBounds(drawing);
+    return stroke;
+  }
+
   public restoreStroke(strokeId: string, modifiedAtMs: number): Stroke | null {
     const stroke = this.strokes.find((candidate) => candidate.stroke_id === strokeId);
     if (!stroke || stroke.visibility === "visible") return null;
@@ -85,11 +99,27 @@ export class DrawingStore {
     return stroke;
   }
 
-  public moveDrawing(drawingId: string, deltaX: number, deltaY: number, modifiedAtMs: number): DrawingObject | null {
+  public setTransform(
+    drawingId: string,
+    transform: { x: number; y: number; scale: number },
+    modifiedAtMs: number,
+  ): DrawingObject | null {
     const drawing = this.findDrawing(drawingId);
     if (!drawing || drawing.visibility !== "visible") return null;
-    drawing.transform.x = Math.min(1, Math.max(-1, drawing.transform.x + deltaX));
-    drawing.transform.y = Math.min(1, Math.max(-1, drawing.transform.y + deltaY));
+    drawing.transform.x = transform.x;
+    drawing.transform.y = transform.y;
+    drawing.transform.scale = transform.scale;
+    drawing.revision += 1;
+    drawing.last_modified_at_ms = modifiedAtMs;
+    this.syncRevision(drawing);
+    return drawing;
+  }
+
+  public moveDrawing(drawingId: string, deltaX: number, deltaY: number, modifiedAtMs: number): DrawingObject | null {
+    const drawing = this.findDrawing(drawingId);
+    if (!drawing || drawing.visibility !== "visible" || !Number.isFinite(deltaX) || !Number.isFinite(deltaY)) return null;
+    drawing.transform.x = this.clampOffset(drawing.transform.x + deltaX);
+    drawing.transform.y = this.clampOffset(drawing.transform.y + deltaY);
     drawing.revision += 1;
     drawing.last_modified_at_ms = modifiedAtMs;
     this.syncRevision(drawing);
@@ -99,7 +129,7 @@ export class DrawingStore {
   public scaleDrawing(drawingId: string, factor: number, modifiedAtMs: number): DrawingObject | null {
     const drawing = this.findDrawing(drawingId);
     if (!drawing || drawing.visibility !== "visible" || !Number.isFinite(factor)) return null;
-    drawing.transform.scale = Math.min(3, Math.max(0.25, drawing.transform.scale * factor));
+    drawing.transform.scale = this.clampScale(drawing.transform.scale * factor);
     drawing.revision += 1;
     drawing.last_modified_at_ms = modifiedAtMs;
     this.syncRevision(drawing);
@@ -173,6 +203,14 @@ export class DrawingStore {
       const stroke = this.strokes.find((candidate) => candidate.stroke_id === strokeId);
       if (stroke) stroke.revision = drawing.revision;
     }
+  }
+
+  private clampOffset(value: number): number {
+    return Math.min(CANVAS_CONFIG.maxTransformOffset, Math.max(-CANVAS_CONFIG.maxTransformOffset, value));
+  }
+
+  private clampScale(value: number): number {
+    return Math.min(CANVAS_CONFIG.maxScale, Math.max(CANVAS_CONFIG.minScale, value));
   }
 
   private recalculateBounds(drawing: DrawingObject): void {
