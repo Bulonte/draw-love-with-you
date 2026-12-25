@@ -24,8 +24,11 @@ func TestHealthReturnsCurrentMode(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if payload.Status != "ok" || payload.Mode != ModeDemo {
-		t.Fatalf("payload = %+v, want ok/demo", payload)
+	if payload.Mode != ModeDemo || payload.AIAvailable {
+		t.Fatalf("payload = %+v, want demo with unavailable AI", payload)
+	}
+	if strings.Contains(response.Body.String(), "status") {
+		t.Fatalf("health response contains undocumented status field: %s", response.Body.String())
 	}
 }
 
@@ -49,6 +52,13 @@ func TestModeEndpointUpdatesHealth(t *testing.T) {
 	if payload.Mode != ModeLive {
 		t.Fatalf("mode = %q, want %q", payload.Mode, ModeLive)
 	}
+	var modePayload modeResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &modePayload); err != nil {
+		t.Fatal(err)
+	}
+	if modePayload.Mode != ModeLive {
+		t.Fatalf("mode response = %+v, want live", modePayload)
+	}
 }
 
 func TestModeEndpointRejectsInvalidPayload(t *testing.T) {
@@ -58,9 +68,9 @@ func TestModeEndpointRejectsInvalidPayload(t *testing.T) {
 		body        string
 		wantStatus  int
 	}{
-		{name: "invalid mode", contentType: "application/json", body: `{"mode":"other"}`, wantStatus: http.StatusBadRequest},
+		{name: "invalid mode", contentType: "application/json", body: `{"mode":"other","request_id":"req-9"}`, wantStatus: http.StatusBadRequest},
 		{name: "invalid json", contentType: "application/json", body: `{`, wantStatus: http.StatusBadRequest},
-		{name: "wrong content type", contentType: "text/plain", body: `{"mode":"demo"}`, wantStatus: http.StatusUnsupportedMediaType},
+		{name: "wrong content type", contentType: "text/plain", body: `{"mode":"demo"}`, wantStatus: http.StatusBadRequest},
 	}
 
 	for _, test := range tests {
@@ -72,6 +82,15 @@ func TestModeEndpointRejectsInvalidPayload(t *testing.T) {
 			server.Handler().ServeHTTP(response, request)
 			if response.Code != test.wantStatus {
 				t.Fatalf("status = %d, want %d", response.Code, test.wantStatus)
+			}
+			if test.name == "invalid mode" {
+				var payload errorResponse
+				if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+					t.Fatal(err)
+				}
+				if payload.Code != "MODE_NOT_FOUND" || payload.RequestID != "req-9" {
+					t.Fatalf("error payload = %+v, want MODE_NOT_FOUND with request_id", payload)
+				}
 			}
 		})
 	}

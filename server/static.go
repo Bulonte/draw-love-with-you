@@ -1,6 +1,7 @@
 package server
 
 import (
+	"io"
 	"io/fs"
 	"mime"
 	"net/http"
@@ -19,6 +20,10 @@ func StaticHandler(filesystem fs.FS) http.Handler {
 			return
 		}
 
+		if request.URL.Path != "/" && !strings.HasPrefix(request.URL.Path, "/assets/") {
+			http.NotFound(writer, request)
+			return
+		}
 		name, ok := staticFileName(request.URL.Path)
 		if !ok {
 			http.NotFound(writer, request)
@@ -40,7 +45,7 @@ func StaticHandler(filesystem fs.FS) http.Handler {
 			http.NotFound(writer, request)
 			return
 		}
-		content, err := fs.ReadFile(filesystem, name)
+		content, err := io.ReadAll(file)
 		if err != nil {
 			http.NotFound(writer, request)
 			return
