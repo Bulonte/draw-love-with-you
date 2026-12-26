@@ -1,4 +1,4 @@
-import type { ActionIntent, AiMode, AnalyzeMemoryContext, CharacterActionId, HealthResponse, Owner, PhaseId } from "../shared/contracts.js";
+import type { ActionIntent, AiMode, AnalyzeMemoryContext, CharacterActionId, HealthResponse, Owner, PhaseId, SemanticCandidate, Uncertainty } from "../shared/contracts.js";
 
 export interface AnalyzeInput {
   sessionId: string;
@@ -19,6 +19,9 @@ export interface AnalyzeResult {
   drawingId: string;
   revision: number;
   action: ActionIntent | null;
+  drawingCandidates: SemanticCandidate[];
+  possibleIntents: string[];
+  uncertainty: Uncertainty;
   fallback: boolean;
 }
 
