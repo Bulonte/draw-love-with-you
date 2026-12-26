@@ -1,0 +1,3285 @@
+[
+  {
+    "duration_ms": 85749,
+    "request": "{\"canvas_image_base64\":\"iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAToSURBVHhe7dJNbtwwEETh3Mf3v1p2QYJZODAKI8seV5fI0lt8G/+0SPb79ffP779Ai1/6A2BnBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBB3w9vb2n/4OXgQ96GPIBJ1B0EM0ZILOIOgBGjEx5xC0kQZMzHkEbaIBE/M1CNpAAybk6xD0D2nExHwtgn6RBkzMayDoF2jAhLwOgv4mjZiY10LQX6QBE/OaCPoLNGBiXhdBn9CACXltBH1AAybmPRD0ExowMe+DoIUGTMh7IegPNGJi3g9BfxIyMe/n9kFrwMS8t1sHrQET8v5uGbQGTMw9bhe0BkzMXW4VtAZMyH1uEbQGTMy96oPWgIm5W3XQGjAh96sNWiMm5nuoC1oDJuZ7qQpaAybm+6kJWgMm5HvaPmgNmJjvbeugNWBixrZBa8CEjIctg9aIiRnvtgpaAyZmqG2C1oAJGc9sEbRGTMw4snTQGjAx48yyQWvAxIyvWDJoDZiQ8VVLBa0BEzO+a5mgNWBixiuWCFoDJmS86vKgNWJixk9cFrQGTMxwuCRoDZiY4RIPWgMmZDjFgtaAiRkTIkFrwMSMKeNBa8CEjEljQWvAxIyEkaA1YGJGij1oDZiQkWQNWiMmZnxmopHxoPVvgHcTnYwGrb8H3k21QtC4xFQrBI1LTLVC0LjEVCsEjUtMtULQuMRUKwSNS0y1QtC4xFQrBI1LTLViDfph6qBpeo9V6Dl3NXUvgn5C77AiPfNupu5D0ELPvyo9904m70LQT+gdVqRn3snkXQj6gN7DQb9xV5PvQtDfoHdz0G/cweQbEPQP6X0d9BttJu9L0AP0DRz0GzubvBtBh+i7OOg3djF5D3vQD1OHbaOLddBvrGjyzONBuw/cTt/OQb9xtcnzEfQG9D1foTNf4Zo3cbZ3BL0pfeMz+v/f5ZznnKUIuoi+u3MHrnmuOUcIupR7B655rjlHCLqUeweuea45Rwi6lHsHrnmuOUcIupR7B655rjlHCLqUeweuea45R0aCfpg+OD7nfn/XPNecIwRdyv3+rnmuOUcIupT7/V3zXHOOEHQp9/u75rnmHCHoUu73d81zzTlC0KXc7++Y55hxhqBLud/fMc8x4wxBl3K/v2OeY8YZgi7lfn/HPMeMMwRdyv3+jnmOGWfGgn5IXADPud/eMc8x4wxBl3K/vWOeY8YZgi7lfnvHPMeMMwRdyv32jnmOGWcIupj77X86L9EDQSMm0QNBIyLVAkEjItUCQSMi1cJo0A+pi2BtqQ4IGhGpDggaEakOCBoRqQ4IGhGpDggaEakOCBoRqQ4IGhGpDgga45INEDTGJRsYD/oheSGsJ7l/gsa45P4JGuOS+ydojEvun6AxLrl/gsa45P4JGuOS+ydojEvun6AxLrl/gsao9O4jQT+kL4Y1pPdO0BiV3jtBY1R67wSNUem9EzRGpfdO0BiV3jtBY1R67wR9QM+7Cj3n6tLnJ+gn9Kwr0jOvKn3uWNAPyYu9ShewKj33qtLnJugndAkr0jOvKn3maNDANIJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGlX/s3hqxGPhcLQAAAABJRU5ErkJggg==\",\"phase_id\":\"IDENTITY\",\"memory_id\":\"m-live-e-1\",\"session_id\":\"run-001\",\"memory_summary\":\"The child just submitted a drawing of a small house with a roof, walls, door and window. Make a distinct friendly response drawing that refers to the house.\",\"canvas_revision\":1,\"evidence_event_ids\":[\"e-1\"],\"stroke_summary\":\"player: house roof, walls, door, window\",\"request_id\":\"drawing-plan-1\"}",
+    "case_id": "case-01",
+    "drawing": "house",
+    "status": "live_plan_received",
+    "phase": "IDENTITY",
+    "memory_condition": "刚提交",
+    "plan": {
+      "request_id": "drawing-plan-1",
+      "session_id": "run-001",
+      "phase_id": "IDENTITY",
+      "canvas_revision": 1,
+      "memory_id": "m-live-e-1",
+      "v": 1,
+      "expression_intent": "remember_detail",
+      "evidence_event_ids": [
+        "e-1"
+      ],
+      "composition": {
+        "x": 0.18,
+        "y": 0.18,
+        "w": 0.64,
+        "h": 0.64
+      },
+      "strokes": [
+        {
+          "id": "stroke-1",
+          "points": [
+            {
+              "x": 0.61,
+              "y": 0.36,
+              "t": 0
+            },
+            {
+              "x": 0.64,
+              "y": 0.315,
+              "t": 100
+            },
+            {
+              "x": 0.67,
+              "y": 0.27,
+              "t": 200
+            },
+            {
+              "x": 0.7,
+              "y": 0.225,
+              "t": 300
+            },
+            {
+              "x": 0.73,
+              "y": 0.265,
+              "t": 400
+            },
+            {
+              "x": 0.76,
+              "y": 0.31,
+              "t": 500
+            },
+            {
+              "x": 0.79,
+              "y": 0.36,
+              "t": 600
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-2",
+          "points": [
+            {
+              "x": 0.62,
+              "y": 0.36,
+              "t": 900
+            },
+            {
+              "x": 0.62,
+              "y": 0.4,
+              "t": 1000
+            },
+            {
+              "x": 0.62,
+              "y": 0.45,
+              "t": 1100
+            },
+            {
+              "x": 0.62,
+              "y": 0.49,
+              "t": 1200
+            },
+            {
+              "x": 0.67,
+              "y": 0.49,
+              "t": 1300
+            },
+            {
+              "x": 0.72,
+              "y": 0.49,
+              "t": 1400
+            },
+            {
+              "x": 0.77,
+              "y": 0.49,
+              "t": 1500
+            },
+            {
+              "x": 0.77,
+              "y": 0.44,
+              "t": 1600
+            },
+            {
+              "x": 0.77,
+              "y": 0.39,
+              "t": 1700
+            },
+            {
+              "x": 0.77,
+              "y": 0.36,
+              "t": 1800
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-3",
+          "points": [
+            {
+              "x": 0.7,
+              "y": 0.49,
+              "t": 2100
+            },
+            {
+              "x": 0.7,
+              "y": 0.53,
+              "t": 2200
+            },
+            {
+              "x": 0.705,
+              "y": 0.57,
+              "t": 2300
+            },
+            {
+              "x": 0.71,
+              "y": 0.61,
+              "t": 2400
+            },
+            {
+              "x": 0.71,
+              "y": 0.65,
+              "t": 2500
+            },
+            {
+              "x": 0.705,
+              "y": 0.69,
+              "t": 2600
+            },
+            {
+              "x": 0.7,
+              "y": 0.73,
+              "t": 2700
+            },
+            {
+              "x": 0.7,
+              "y": 0.77,
+              "t": 2800
+            }
+          ],
+          "width": 0.005,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-4",
+          "points": [
+            {
+              "x": 0.675,
+              "y": 0.49,
+              "t": 3100
+            },
+            {
+              "x": 0.675,
+              "y": 0.47,
+              "t": 3200
+            },
+            {
+              "x": 0.675,
+              "y": 0.445,
+              "t": 3300
+            },
+            {
+              "x": 0.675,
+              "y": 0.425,
+              "t": 3400
+            },
+            {
+              "x": 0.695,
+              "y": 0.425,
+              "t": 3500
+            },
+            {
+              "x": 0.71,
+              "y": 0.425,
+              "t": 3600
+            },
+            {
+              "x": 0.725,
+              "y": 0.425,
+              "t": 3700
+            },
+            {
+              "x": 0.725,
+              "y": 0.45,
+              "t": 3800
+            },
+            {
+              "x": 0.725,
+              "y": 0.47,
+              "t": 3900
+            },
+            {
+              "x": 0.725,
+              "y": 0.49,
+              "t": 4000
+            }
+          ],
+          "width": 0.004,
+          "style": "graphite-soft"
+        },
+        {
+          "id": "stroke-5",
+          "points": [
+            {
+              "x": 0.699,
+              "y": 0.385,
+              "t": 4300
+            },
+            {
+              "x": 0.711,
+              "y": 0.395,
+              "t": 4400
+            },
+            {
+              "x": 0.714,
+              "y": 0.405,
+              "t": 4500
+            },
+            {
+              "x": 0.705,
+              "y": 0.416,
+              "t": 4600
+            },
+            {
+              "x": 0.693,
+              "y": 0.416,
+              "t": 4700
+            },
+            {
+              "x": 0.684,
+              "y": 0.405,
+              "t": 4800
+            },
+            {
+              "x": 0.687,
+              "y": 0.395,
+              "t": 4900
+            }
+          ],
+          "width": 0.004,
+          "style": "graphite-soft"
+        },
+        {
+          "id": "stroke-6",
+          "points": [
+            {
+              "x": 0.724,
+              "y": 0.241,
+              "t": 5200
+            },
+            {
+              "x": 0.732,
+              "y": 0.225,
+              "t": 5300
+            },
+            {
+              "x": 0.742,
+              "y": 0.21,
+              "t": 5400
+            },
+            {
+              "x": 0.754,
+              "y": 0.2,
+              "t": 5500
+            },
+            {
+              "x": 0.768,
+              "y": 0.195,
+              "t": 5600
+            },
+            {
+              "x": 0.784,
+              "y": 0.197,
+              "t": 5700
+            },
+            {
+              "x": 0.799,
+              "y": 0.205,
+              "t": 5800
+            },
+            {
+              "x": 0.778,
+              "y": 0.211,
+              "t": 5900
+            },
+            {
+              "x": 0.772,
+              "y": 0.223,
+              "t": 6000
+            },
+            {
+              "x": 0.76,
+              "y": 0.237,
+              "t": 6100
+            },
+            {
+              "x": 0.742,
+              "y": 0.25,
+              "t": 6200
+            },
+            {
+              "x": 0.725,
+              "y": 0.256,
+              "t": 6300
+            }
+          ],
+          "width": 0.005,
+          "style": "blue-gray"
+        }
+      ],
+      "performance": {
+        "pause_ms": 350
+      },
+      "presentation": "place_between"
+    },
+    "preview": "case-01-identity.png"
+  },
+  {
+    "duration_ms": 49382,
+    "request": "{\"canvas_image_base64\":\"iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAToSURBVHhe7dJNbtwwEETh3Mf3v1p2QYJZODAKI8seV5fI0lt8G/+0SPb79ffP779Ai1/6A2BnBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBB3w9vb2n/4OXgQ96GPIBJ1B0EM0ZILOIOgBGjEx5xC0kQZMzHkEbaIBE/M1CNpAAybk6xD0D2nExHwtgn6RBkzMayDoF2jAhLwOgv4mjZiY10LQX6QBE/OaCPoLNGBiXhdBn9CACXltBH1AAybmPRD0ExowMe+DoIUGTMh7IegPNGJi3g9BfxIyMe/n9kFrwMS8t1sHrQET8v5uGbQGTMw9bhe0BkzMXW4VtAZMyH1uEbQGTMy96oPWgIm5W3XQGjAh96sNWiMm5nuoC1oDJuZ7qQpaAybm+6kJWgMm5HvaPmgNmJjvbeugNWBixrZBa8CEjIctg9aIiRnvtgpaAyZmqG2C1oAJGc9sEbRGTMw4snTQGjAx48yyQWvAxIyvWDJoDZiQ8VVLBa0BEzO+a5mgNWBixiuWCFoDJmS86vKgNWJixk9cFrQGTMxwuCRoDZiY4RIPWgMmZDjFgtaAiRkTIkFrwMSMKeNBa8CEjEljQWvAxIyEkaA1YGJGij1oDZiQkWQNWiMmZnxmopHxoPVvgHcTnYwGrb8H3k21QtC4xFQrBI1LTLVC0LjEVCsEjUtMtULQuMRUKwSNS0y1QtC4xFQrBI1LTLViDfph6qBpeo9V6Dl3NXUvgn5C77AiPfNupu5D0ELPvyo9904m70LQT+gdVqRn3snkXQj6gN7DQb9xV5PvQtDfoHdz0G/cweQbEPQP6X0d9BttJu9L0AP0DRz0GzubvBtBh+i7OOg3djF5D3vQD1OHbaOLddBvrGjyzONBuw/cTt/OQb9xtcnzEfQG9D1foTNf4Zo3cbZ3BL0pfeMz+v/f5ZznnKUIuoi+u3MHrnmuOUcIupR7B655rjlHCLqUeweuea45Rwi6lHsHrnmuOUcIupR7B655rjlHCLqUeweuea45R0aCfpg+OD7nfn/XPNecIwRdyv3+rnmuOUcIupT7/V3zXHOOEHQp9/u75rnmHCHoUu73d81zzTlC0KXc7++Y55hxhqBLud/fMc8x4wxBl3K/v2OeY8YZgi7lfn/HPMeMMwRdyv3+jnmOGWfGgn5IXADPud/eMc8x4wxBl3K/vWOeY8YZgi7lfnvHPMeMMwRdyv32jnmOGWcIupj77X86L9EDQSMm0QNBIyLVAkEjItUCQSMi1cJo0A+pi2BtqQ4IGhGpDggaEakOCBoRqQ4IGhGpDggaEakOCBoRqQ4IGhGpDgga45INEDTGJRsYD/oheSGsJ7l/gsa45P4JGuOS+ydojEvun6AxLrl/gsa45P4JGuOS+ydojEvun6AxLrl/gsao9O4jQT+kL4Y1pPdO0BiV3jtBY1R67wSNUem9EzRGpfdO0BiV3jtBY1R67wR9QM+7Cj3n6tLnJ+gn9Kwr0jOvKn3uWNAPyYu9ShewKj33qtLnJugndAkr0jOvKn3maNDANIJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGlX/s3hqxGPhcLQAAAABJRU5ErkJggg==\",\"phase_id\":\"GIFT_MISUNDERSTANDING\",\"memory_id\":\"m-live-e-2\",\"session_id\":\"run-001\",\"memory_summary\":\"The child just submitted a drawing of a small house with a roof, walls, door and window. Make a distinct friendly response drawing that refers to the house.\",\"canvas_revision\":1,\"evidence_event_ids\":[\"e-1\"],\"stroke_summary\":\"player: house roof, walls, door, window\",\"request_id\":\"drawing-plan-2\"}",
+    "case_id": "case-02",
+    "drawing": "house",
+    "status": "live_plan_received",
+    "phase": "GIFT_MISUNDERSTANDING",
+    "memory_condition": "刚提交",
+    "plan": {
+      "request_id": "drawing-plan-2",
+      "session_id": "run-001",
+      "phase_id": "GIFT_MISUNDERSTANDING",
+      "canvas_revision": 1,
+      "memory_id": "m-live-e-2",
+      "v": 1,
+      "expression_intent": "remember_detail",
+      "evidence_event_ids": [
+        "e-1"
+      ],
+      "composition": {
+        "x": 0.18,
+        "y": 0.18,
+        "w": 0.64,
+        "h": 0.64
+      },
+      "strokes": [
+        {
+          "id": "stroke-1",
+          "points": [
+            {
+              "x": 0.664,
+              "y": 0.79,
+              "t": 0
+            },
+            {
+              "x": 0.666,
+              "y": 0.771,
+              "t": 100
+            },
+            {
+              "x": 0.67,
+              "y": 0.748,
+              "t": 200
+            },
+            {
+              "x": 0.675,
+              "y": 0.727,
+              "t": 300
+            },
+            {
+              "x": 0.687,
+              "y": 0.71,
+              "t": 400
+            },
+            {
+              "x": 0.702,
+              "y": 0.696,
+              "t": 500
+            },
+            {
+              "x": 0.716,
+              "y": 0.691,
+              "t": 600
+            },
+            {
+              "x": 0.732,
+              "y": 0.699,
+              "t": 700
+            },
+            {
+              "x": 0.747,
+              "y": 0.713,
+              "t": 800
+            },
+            {
+              "x": 0.758,
+              "y": 0.732,
+              "t": 900
+            },
+            {
+              "x": 0.765,
+              "y": 0.755,
+              "t": 1000
+            },
+            {
+              "x": 0.767,
+              "y": 0.79,
+              "t": 1100
+            }
+          ],
+          "width": 0.008,
+          "style": "graphite-soft"
+        },
+        {
+          "id": "stroke-2",
+          "points": [
+            {
+              "x": 0.642,
+              "y": 0.776,
+              "t": 1300
+            },
+            {
+              "x": 0.651,
+              "y": 0.784,
+              "t": 1400
+            },
+            {
+              "x": 0.665,
+              "y": 0.79,
+              "t": 1500
+            },
+            {
+              "x": 0.692,
+              "y": 0.791,
+              "t": 1600
+            },
+            {
+              "x": 0.722,
+              "y": 0.791,
+              "t": 1700
+            },
+            {
+              "x": 0.75,
+              "y": 0.791,
+              "t": 1800
+            },
+            {
+              "x": 0.766,
+              "y": 0.789,
+              "t": 1900
+            }
+          ],
+          "width": 0.007,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-3",
+          "points": [
+            {
+              "x": 0.766,
+              "y": 0.768,
+              "t": 2000
+            },
+            {
+              "x": 0.779,
+              "y": 0.763,
+              "t": 2100
+            },
+            {
+              "x": 0.792,
+              "y": 0.757,
+              "t": 2200
+            },
+            {
+              "x": 0.803,
+              "y": 0.752,
+              "t": 2300
+            },
+            {
+              "x": 0.813,
+              "y": 0.746,
+              "t": 2400
+            },
+            {
+              "x": 0.81,
+              "y": 0.739,
+              "t": 2500
+            },
+            {
+              "x": 0.798,
+              "y": 0.738,
+              "t": 2600
+            },
+            {
+              "x": 0.785,
+              "y": 0.743,
+              "t": 2700
+            },
+            {
+              "x": 0.773,
+              "y": 0.753,
+              "t": 2800
+            },
+            {
+              "x": 0.764,
+              "y": 0.762,
+              "t": 2900
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-4",
+          "points": [
+            {
+              "x": 0.68,
+              "y": 0.791,
+              "t": 3100
+            },
+            {
+              "x": 0.677,
+              "y": 0.802,
+              "t": 3200
+            },
+            {
+              "x": 0.682,
+              "y": 0.815,
+              "t": 3300
+            },
+            {
+              "x": 0.694,
+              "y": 0.817,
+              "t": 3400
+            },
+            {
+              "x": 0.7,
+              "y": 0.807,
+              "t": 3500
+            },
+            {
+              "x": 0.696,
+              "y": 0.791,
+              "t": 3600
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-5",
+          "points": [
+            {
+              "x": 0.741,
+              "y": 0.791,
+              "t": 3800
+            },
+            {
+              "x": 0.741,
+              "y": 0.803,
+              "t": 3900
+            },
+            {
+              "x": 0.749,
+              "y": 0.815,
+              "t": 4000
+            },
+            {
+              "x": 0.76,
+              "y": 0.813,
+              "t": 4100
+            },
+            {
+              "x": 0.763,
+              "y": 0.802,
+              "t": 4200
+            },
+            {
+              "x": 0.757,
+              "y": 0.79,
+              "t": 4300
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-6",
+          "points": [
+            {
+              "x": 0.684,
+              "y": 0.752,
+              "t": 4500
+            },
+            {
+              "x": 0.706,
+              "y": 0.752,
+              "t": 4600
+            },
+            {
+              "x": 0.706,
+              "y": 0.728,
+              "t": 4700
+            },
+            {
+              "x": 0.684,
+              "y": 0.728,
+              "t": 4800
+            },
+            {
+              "x": 0.695,
+              "y": 0.728,
+              "t": 4900
+            },
+            {
+              "x": 0.695,
+              "y": 0.752,
+              "t": 5000
+            }
+          ],
+          "width": 0.0035,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-7",
+          "points": [
+            {
+              "x": 0.728,
+              "y": 0.789,
+              "t": 5200
+            },
+            {
+              "x": 0.725,
+              "y": 0.769,
+              "t": 5300
+            },
+            {
+              "x": 0.727,
+              "y": 0.75,
+              "t": 5400
+            },
+            {
+              "x": 0.733,
+              "y": 0.746,
+              "t": 5500
+            },
+            {
+              "x": 0.743,
+              "y": 0.746,
+              "t": 5600
+            },
+            {
+              "x": 0.747,
+              "y": 0.752,
+              "t": 5700
+            },
+            {
+              "x": 0.746,
+              "y": 0.789,
+              "t": 5800
+            },
+            {
+              "x": 0.729,
+              "y": 0.788,
+              "t": 5900
+            }
+          ],
+          "width": 0.004,
+          "style": "graphite-soft"
+        }
+      ],
+      "performance": {
+        "pause_ms": 350
+      },
+      "presentation": "place_between"
+    },
+    "preview": "case-02-gift_misunderstanding.png"
+  },
+  {
+    "duration_ms": 58002,
+    "request": "{\"canvas_image_base64\":\"iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAToSURBVHhe7dJNbtwwEETh3Mf3v1p2QYJZODAKI8seV5fI0lt8G/+0SPb79ffP779Ai1/6A2BnBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBB3w9vb2n/4OXgQ96GPIBJ1B0EM0ZILOIOgBGjEx5xC0kQZMzHkEbaIBE/M1CNpAAybk6xD0D2nExHwtgn6RBkzMayDoF2jAhLwOgv4mjZiY10LQX6QBE/OaCPoLNGBiXhdBn9CACXltBH1AAybmPRD0ExowMe+DoIUGTMh7IegPNGJi3g9BfxIyMe/n9kFrwMS8t1sHrQET8v5uGbQGTMw9bhe0BkzMXW4VtAZMyH1uEbQGTMy96oPWgIm5W3XQGjAh96sNWiMm5nuoC1oDJuZ7qQpaAybm+6kJWgMm5HvaPmgNmJjvbeugNWBixrZBa8CEjIctg9aIiRnvtgpaAyZmqG2C1oAJGc9sEbRGTMw4snTQGjAx48yyQWvAxIyvWDJoDZiQ8VVLBa0BEzO+a5mgNWBixiuWCFoDJmS86vKgNWJixk9cFrQGTMxwuCRoDZiY4RIPWgMmZDjFgtaAiRkTIkFrwMSMKeNBa8CEjEljQWvAxIyEkaA1YGJGij1oDZiQkWQNWiMmZnxmopHxoPVvgHcTnYwGrb8H3k21QtC4xFQrBI1LTLVC0LjEVCsEjUtMtULQuMRUKwSNS0y1QtC4xFQrBI1LTLViDfph6qBpeo9V6Dl3NXUvgn5C77AiPfNupu5D0ELPvyo9904m70LQT+gdVqRn3snkXQj6gN7DQb9xV5PvQtDfoHdz0G/cweQbEPQP6X0d9BttJu9L0AP0DRz0GzubvBtBh+i7OOg3djF5D3vQD1OHbaOLddBvrGjyzONBuw/cTt/OQb9xtcnzEfQG9D1foTNf4Zo3cbZ3BL0pfeMz+v/f5ZznnKUIuoi+u3MHrnmuOUcIupR7B655rjlHCLqUeweuea45Rwi6lHsHrnmuOUcIupR7B655rjlHCLqUeweuea45R0aCfpg+OD7nfn/XPNecIwRdyv3+rnmuOUcIupT7/V3zXHOOEHQp9/u75rnmHCHoUu73d81zzTlC0KXc7++Y55hxhqBLud/fMc8x4wxBl3K/v2OeY8YZgi7lfn/HPMeMMwRdyv3+jnmOGWfGgn5IXADPud/eMc8x4wxBl3K/vWOeY8YZgi7lfnvHPMeMMwRdyv32jnmOGWcIupj77X86L9EDQSMm0QNBIyLVAkEjItUCQSMi1cJo0A+pi2BtqQ4IGhGpDggaEakOCBoRqQ4IGhGpDggaEakOCBoRqQ4IGhGpDgga45INEDTGJRsYD/oheSGsJ7l/gsa45P4JGuOS+ydojEvun6AxLrl/gsa45P4JGuOS+ydojEvun6AxLrl/gsao9O4jQT+kL4Y1pPdO0BiV3jtBY1R67wSNUem9EzRGpfdO0BiV3jtBY1R67wR9QM+7Cj3n6tLnJ+gn9Kwr0jOvKn3uWNAPyYu9ShewKj33qtLnJugndAkr0jOvKn3maNDANIJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGlX/s3hqxGPhcLQAAAABJRU5ErkJggg==\",\"phase_id\":\"CO_CREATION\",\"memory_id\":\"m-live-e-3\",\"session_id\":\"run-001\",\"memory_summary\":\"The child just submitted a drawing of a small house with a roof, walls, door and window. Make a distinct friendly response drawing that refers to the house.\",\"canvas_revision\":1,\"evidence_event_ids\":[\"e-1\"],\"stroke_summary\":\"player: house roof, walls, door, window\",\"request_id\":\"drawing-plan-3\"}",
+    "case_id": "case-03",
+    "drawing": "house",
+    "status": "live_plan_received",
+    "phase": "CO_CREATION",
+    "memory_condition": "刚提交",
+    "plan": {
+      "request_id": "drawing-plan-3",
+      "session_id": "run-001",
+      "phase_id": "CO_CREATION",
+      "canvas_revision": 1,
+      "memory_id": "m-live-e-3",
+      "v": 1,
+      "expression_intent": "remember_detail",
+      "evidence_event_ids": [
+        "e-1"
+      ],
+      "composition": {
+        "x": 0.18,
+        "y": 0.18,
+        "w": 0.64,
+        "h": 0.64
+      },
+      "strokes": [
+        {
+          "id": "stroke-1",
+          "points": [
+            {
+              "x": 0.371,
+              "y": 0.628,
+              "t": 0
+            },
+            {
+              "x": 0.361,
+              "y": 0.615,
+              "t": 20
+            },
+            {
+              "x": 0.346,
+              "y": 0.602,
+              "t": 40
+            },
+            {
+              "x": 0.335,
+              "y": 0.592,
+              "t": 60
+            },
+            {
+              "x": 0.326,
+              "y": 0.56,
+              "t": 80
+            },
+            {
+              "x": 0.315,
+              "y": 0.586,
+              "t": 100
+            },
+            {
+              "x": 0.301,
+              "y": 0.597,
+              "t": 120
+            },
+            {
+              "x": 0.288,
+              "y": 0.619,
+              "t": 140
+            },
+            {
+              "x": 0.279,
+              "y": 0.642,
+              "t": 160
+            },
+            {
+              "x": 0.267,
+              "y": 0.666,
+              "t": 180
+            },
+            {
+              "x": 0.251,
+              "y": 0.689,
+              "t": 200
+            },
+            {
+              "x": 0.238,
+              "y": 0.679,
+              "t": 220
+            },
+            {
+              "x": 0.224,
+              "y": 0.659,
+              "t": 240
+            },
+            {
+              "x": 0.205,
+              "y": 0.646,
+              "t": 260
+            },
+            {
+              "x": 0.214,
+              "y": 0.656,
+              "t": 280
+            },
+            {
+              "x": 0.232,
+              "y": 0.675,
+              "t": 300
+            },
+            {
+              "x": 0.246,
+              "y": 0.704,
+              "t": 320
+            },
+            {
+              "x": 0.243,
+              "y": 0.734,
+              "t": 340
+            },
+            {
+              "x": 0.248,
+              "y": 0.773,
+              "t": 360
+            },
+            {
+              "x": 0.263,
+              "y": 0.795,
+              "t": 380
+            },
+            {
+              "x": 0.284,
+              "y": 0.795,
+              "t": 400
+            },
+            {
+              "x": 0.282,
+              "y": 0.78,
+              "t": 420
+            },
+            {
+              "x": 0.299,
+              "y": 0.756,
+              "t": 440
+            },
+            {
+              "x": 0.304,
+              "y": 0.78,
+              "t": 460
+            },
+            {
+              "x": 0.317,
+              "y": 0.797,
+              "t": 480
+            },
+            {
+              "x": 0.341,
+              "y": 0.795,
+              "t": 500
+            },
+            {
+              "x": 0.338,
+              "y": 0.779,
+              "t": 520
+            },
+            {
+              "x": 0.326,
+              "y": 0.756,
+              "t": 540
+            },
+            {
+              "x": 0.32,
+              "y": 0.721,
+              "t": 560
+            },
+            {
+              "x": 0.331,
+              "y": 0.681,
+              "t": 580
+            },
+            {
+              "x": 0.354,
+              "y": 0.648,
+              "t": 600
+            },
+            {
+              "x": 0.369,
+              "y": 0.631,
+              "t": 620
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-2",
+          "points": [
+            {
+              "x": 0.331,
+              "y": 0.585,
+              "t": 900
+            },
+            {
+              "x": 0.328,
+              "y": 0.578,
+              "t": 920
+            },
+            {
+              "x": 0.324,
+              "y": 0.569,
+              "t": 940
+            },
+            {
+              "x": 0.321,
+              "y": 0.576,
+              "t": 960
+            },
+            {
+              "x": 0.318,
+              "y": 0.581,
+              "t": 980
+            },
+            {
+              "x": 0.315,
+              "y": 0.584,
+              "t": 1000
+            }
+          ],
+          "width": 0.004,
+          "style": "graphite-soft"
+        },
+        {
+          "id": "stroke-3",
+          "points": [
+            {
+              "x": 0.294,
+              "y": 0.628,
+              "t": 1200
+            },
+            {
+              "x": 0.302,
+              "y": 0.631,
+              "t": 1230
+            },
+            {
+              "x": 0.311,
+              "y": 0.634,
+              "t": 1260
+            },
+            {
+              "x": 0.32,
+              "y": 0.637,
+              "t": 1290
+            },
+            {
+              "x": 0.329,
+              "y": 0.64,
+              "t": 1320
+            },
+            {
+              "x": 0.337,
+              "y": 0.643,
+              "t": 1350
+            },
+            {
+              "x": 0.343,
+              "y": 0.647,
+              "t": 1380
+            }
+          ],
+          "width": 0.008,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-4",
+          "points": [
+            {
+              "x": 0.343,
+              "y": 0.647,
+              "t": 1700
+            },
+            {
+              "x": 0.349,
+              "y": 0.65,
+              "t": 1750
+            },
+            {
+              "x": 0.355,
+              "y": 0.654,
+              "t": 1800
+            },
+            {
+              "x": 0.368,
+              "y": 0.665,
+              "t": 1850
+            },
+            {
+              "x": 0.364,
+              "y": 0.678,
+              "t": 1900
+            },
+            {
+              "x": 0.346,
+              "y": 0.678,
+              "t": 1950
+            },
+            {
+              "x": 0.343,
+              "y": 0.665,
+              "t": 2000
+            },
+            {
+              "x": 0.352,
+              "y": 0.656,
+              "t": 2050
+            }
+          ],
+          "width": 0.006,
+          "style": "graphite-soft"
+        },
+        {
+          "id": "stroke-5",
+          "points": [
+            {
+              "x": 0.351,
+              "y": 0.663,
+              "t": 2300
+            },
+            {
+              "x": 0.359,
+              "y": 0.663,
+              "t": 2330
+            },
+            {
+              "x": 0.361,
+              "y": 0.667,
+              "t": 2360
+            },
+            {
+              "x": 0.358,
+              "y": 0.672,
+              "t": 2390
+            },
+            {
+              "x": 0.351,
+              "y": 0.672,
+              "t": 2420
+            },
+            {
+              "x": 0.349,
+              "y": 0.668,
+              "t": 2450
+            }
+          ],
+          "width": 0.004,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-6",
+          "points": [
+            {
+              "x": 0.355,
+              "y": 0.678,
+              "t": 2700
+            },
+            {
+              "x": 0.356,
+              "y": 0.686,
+              "t": 2740
+            },
+            {
+              "x": 0.357,
+              "y": 0.694,
+              "t": 2780
+            },
+            {
+              "x": 0.358,
+              "y": 0.702,
+              "t": 2820
+            },
+            {
+              "x": 0.365,
+              "y": 0.7,
+              "t": 2860
+            },
+            {
+              "x": 0.363,
+              "y": 0.696,
+              "t": 2900
+            },
+            {
+              "x": 0.359,
+              "y": 0.697,
+              "t": 2940
+            },
+            {
+              "x": 0.36,
+              "y": 0.705,
+              "t": 2980
+            },
+            {
+              "x": 0.367,
+              "y": 0.704,
+              "t": 3020
+            }
+          ],
+          "width": 0.006,
+          "style": "graphite-soft"
+        }
+      ],
+      "performance": {
+        "pause_ms": 350
+      },
+      "presentation": "place_between"
+    },
+    "preview": "case-03-co_creation.png"
+  },
+  {
+    "duration_ms": 70953,
+    "request": "{\"canvas_image_base64\":\"iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAToSURBVHhe7dJNbtwwEETh3Mf3v1p2QYJZODAKI8seV5fI0lt8G/+0SPb79ffP779Ai1/6A2BnBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBB3w9vb2n/4OXgQ96GPIBJ1B0EM0ZILOIOgBGjEx5xC0kQZMzHkEbaIBE/M1CNpAAybk6xD0D2nExHwtgn6RBkzMayDoF2jAhLwOgv4mjZiY10LQX6QBE/OaCPoLNGBiXhdBn9CACXltBH1AAybmPRD0ExowMe+DoIUGTMh7IegPNGJi3g9BfxIyMe/n9kFrwMS8t1sHrQET8v5uGbQGTMw9bhe0BkzMXW4VtAZMyH1uEbQGTMy96oPWgIm5W3XQGjAh96sNWiMm5nuoC1oDJuZ7qQpaAybm+6kJWgMm5HvaPmgNmJjvbeugNWBixrZBa8CEjIctg9aIiRnvtgpaAyZmqG2C1oAJGc9sEbRGTMw4snTQGjAx48yyQWvAxIyvWDJoDZiQ8VVLBa0BEzO+a5mgNWBixiuWCFoDJmS86vKgNWJixk9cFrQGTMxwuCRoDZiY4RIPWgMmZDjFgtaAiRkTIkFrwMSMKeNBa8CEjEljQWvAxIyEkaA1YGJGij1oDZiQkWQNWiMmZnxmopHxoPVvgHcTnYwGrb8H3k21QtC4xFQrBI1LTLVC0LjEVCsEjUtMtULQuMRUKwSNS0y1QtC4xFQrBI1LTLViDfph6qBpeo9V6Dl3NXUvgn5C77AiPfNupu5D0ELPvyo9904m70LQT+gdVqRn3snkXQj6gN7DQb9xV5PvQtDfoHdz0G/cweQbEPQP6X0d9BttJu9L0AP0DRz0GzubvBtBh+i7OOg3djF5D3vQD1OHbaOLddBvrGjyzONBuw/cTt/OQb9xtcnzEfQG9D1foTNf4Zo3cbZ3BL0pfeMz+v/f5ZznnKUIuoi+u3MHrnmuOUcIupR7B655rjlHCLqUeweuea45Rwi6lHsHrnmuOUcIupR7B655rjlHCLqUeweuea45R0aCfpg+OD7nfn/XPNecIwRdyv3+rnmuOUcIupT7/V3zXHOOEHQp9/u75rnmHCHoUu73d81zzTlC0KXc7++Y55hxhqBLud/fMc8x4wxBl3K/v2OeY8YZgi7lfn/HPMeMMwRdyv3+jnmOGWfGgn5IXADPud/eMc8x4wxBl3K/vWOeY8YZgi7lfnvHPMeMMwRdyv32jnmOGWcIupj77X86L9EDQSMm0QNBIyLVAkEjItUCQSMi1cJo0A+pi2BtqQ4IGhGpDggaEakOCBoRqQ4IGhGpDggaEakOCBoRqQ4IGhGpDgga45INEDTGJRsYD/oheSGsJ7l/gsa45P4JGuOS+ydojEvun6AxLrl/gsa45P4JGuOS+ydojEvun6AxLrl/gsao9O4jQT+kL4Y1pPdO0BiV3jtBY1R67wSNUem9EzRGpfdO0BiV3jtBY1R67wR9QM+7Cj3n6tLnJ+gn9Kwr0jOvKn3uWNAPyYu9ShewKj33qtLnJugndAkr0jOvKn3maNDANIJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGlX/s3hqxGPhcLQAAAABJRU5ErkJggg==\",\"phase_id\":\"FREE_PAUSE\",\"memory_id\":\"m-live-e-4\",\"session_id\":\"run-001\",\"memory_summary\":\"The child just submitted a drawing of a small house with a roof, walls, door and window. Make a distinct friendly response drawing that refers to the house.\",\"canvas_revision\":1,\"evidence_event_ids\":[\"e-1\"],\"stroke_summary\":\"player: house roof, walls, door, window\",\"request_id\":\"drawing-plan-4\"}",
+    "case_id": "case-04",
+    "drawing": "house",
+    "status": "live_plan_received",
+    "phase": "FREE_PAUSE",
+    "memory_condition": "刚提交",
+    "plan": {
+      "request_id": "drawing-plan-4",
+      "session_id": "run-001",
+      "phase_id": "FREE_PAUSE",
+      "canvas_revision": 1,
+      "memory_id": "m-live-e-4",
+      "v": 1,
+      "expression_intent": "remember_detail",
+      "evidence_event_ids": [
+        "e-1"
+      ],
+      "composition": {
+        "x": 0.18,
+        "y": 0.18,
+        "w": 0.64,
+        "h": 0.64
+      },
+      "strokes": [
+        {
+          "id": "stroke-1",
+          "points": [
+            {
+              "x": 0.62,
+              "y": 0.78,
+              "t": 0
+            },
+            {
+              "x": 0.604,
+              "y": 0.797,
+              "t": 65
+            },
+            {
+              "x": 0.574,
+              "y": 0.806,
+              "t": 130
+            },
+            {
+              "x": 0.533,
+              "y": 0.811,
+              "t": 195
+            },
+            {
+              "x": 0.486,
+              "y": 0.811,
+              "t": 260
+            },
+            {
+              "x": 0.444,
+              "y": 0.805,
+              "t": 325
+            },
+            {
+              "x": 0.414,
+              "y": 0.797,
+              "t": 390
+            },
+            {
+              "x": 0.397,
+              "y": 0.786,
+              "t": 455
+            },
+            {
+              "x": 0.389,
+              "y": 0.77,
+              "t": 520
+            },
+            {
+              "x": 0.391,
+              "y": 0.755,
+              "t": 585
+            },
+            {
+              "x": 0.402,
+              "y": 0.742,
+              "t": 650
+            },
+            {
+              "x": 0.414,
+              "y": 0.732,
+              "t": 715
+            },
+            {
+              "x": 0.424,
+              "y": 0.719,
+              "t": 780
+            },
+            {
+              "x": 0.434,
+              "y": 0.709,
+              "t": 845
+            },
+            {
+              "x": 0.443,
+              "y": 0.716,
+              "t": 910
+            },
+            {
+              "x": 0.444,
+              "y": 0.731,
+              "t": 975
+            },
+            {
+              "x": 0.438,
+              "y": 0.746,
+              "t": 1040
+            },
+            {
+              "x": 0.44,
+              "y": 0.762,
+              "t": 1105
+            },
+            {
+              "x": 0.449,
+              "y": 0.775,
+              "t": 1170
+            },
+            {
+              "x": 0.476,
+              "y": 0.783,
+              "t": 1235
+            },
+            {
+              "x": 0.513,
+              "y": 0.785,
+              "t": 1300
+            },
+            {
+              "x": 0.551,
+              "y": 0.783,
+              "t": 1365
+            },
+            {
+              "x": 0.585,
+              "y": 0.777,
+              "t": 1430
+            },
+            {
+              "x": 0.62,
+              "y": 0.766,
+              "t": 1495
+            }
+          ],
+          "width": 0.007,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-2",
+          "points": [
+            {
+              "x": 0.382,
+              "y": 0.693,
+              "t": 1600
+            },
+            {
+              "x": 0.395,
+              "y": 0.701,
+              "t": 1700
+            },
+            {
+              "x": 0.409,
+              "y": 0.711,
+              "t": 1800
+            },
+            {
+              "x": 0.425,
+              "y": 0.718,
+              "t": 1900
+            },
+            {
+              "x": 0.435,
+              "y": 0.708,
+              "t": 2000
+            },
+            {
+              "x": 0.447,
+              "y": 0.699,
+              "t": 2100
+            },
+            {
+              "x": 0.455,
+              "y": 0.69,
+              "t": 2200
+            }
+          ],
+          "width": 0.0065,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-3",
+          "points": [
+            {
+              "x": 0.446,
+              "y": 0.751,
+              "t": 2300
+            },
+            {
+              "x": 0.466,
+              "y": 0.738,
+              "t": 2400
+            },
+            {
+              "x": 0.482,
+              "y": 0.723,
+              "t": 2500
+            },
+            {
+              "x": 0.501,
+              "y": 0.697,
+              "t": 2600
+            },
+            {
+              "x": 0.508,
+              "y": 0.689,
+              "t": 2700
+            },
+            {
+              "x": 0.523,
+              "y": 0.713,
+              "t": 2800
+            },
+            {
+              "x": 0.542,
+              "y": 0.734,
+              "t": 2900
+            },
+            {
+              "x": 0.563,
+              "y": 0.751,
+              "t": 3000
+            },
+            {
+              "x": 0.579,
+              "y": 0.756,
+              "t": 3100
+            }
+          ],
+          "width": 0.008,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-4",
+          "points": [
+            {
+              "x": 0.464,
+              "y": 0.756,
+              "t": 3200
+            },
+            {
+              "x": 0.459,
+              "y": 0.766,
+              "t": 3300
+            },
+            {
+              "x": 0.46,
+              "y": 0.779,
+              "t": 3400
+            },
+            {
+              "x": 0.465,
+              "y": 0.79,
+              "t": 3500
+            },
+            {
+              "x": 0.486,
+              "y": 0.795,
+              "t": 3600
+            },
+            {
+              "x": 0.514,
+              "y": 0.797,
+              "t": 3700
+            },
+            {
+              "x": 0.542,
+              "y": 0.795,
+              "t": 3800
+            },
+            {
+              "x": 0.558,
+              "y": 0.788,
+              "t": 3900
+            },
+            {
+              "x": 0.562,
+              "y": 0.775,
+              "t": 4000
+            },
+            {
+              "x": 0.561,
+              "y": 0.756,
+              "t": 4100
+            }
+          ],
+          "width": 0.0075,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-5",
+          "points": [
+            {
+              "x": 0.477,
+              "y": 0.792,
+              "t": 4200
+            },
+            {
+              "x": 0.475,
+              "y": 0.78,
+              "t": 4300
+            },
+            {
+              "x": 0.478,
+              "y": 0.767,
+              "t": 4400
+            },
+            {
+              "x": 0.487,
+              "y": 0.76,
+              "t": 4500
+            },
+            {
+              "x": 0.497,
+              "y": 0.767,
+              "t": 4600
+            },
+            {
+              "x": 0.5,
+              "y": 0.78,
+              "t": 4700
+            },
+            {
+              "x": 0.498,
+              "y": 0.793,
+              "t": 4800
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-6",
+          "points": [
+            {
+              "x": 0.527,
+              "y": 0.766,
+              "t": 4900
+            },
+            {
+              "x": 0.537,
+              "y": 0.764,
+              "t": 5000
+            },
+            {
+              "x": 0.549,
+              "y": 0.766,
+              "t": 5100
+            },
+            {
+              "x": 0.548,
+              "y": 0.779,
+              "t": 5200
+            },
+            {
+              "x": 0.537,
+              "y": 0.781,
+              "t": 5300
+            },
+            {
+              "x": 0.526,
+              "y": 0.779,
+              "t": 5400
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        }
+      ],
+      "performance": {
+        "pause_ms": 350
+      },
+      "presentation": "place_between"
+    },
+    "preview": "case-04-free_pause.png"
+  },
+  {
+    "duration_ms": 70622,
+    "request": "{\"canvas_image_base64\":\"iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAToSURBVHhe7dJNbtwwEETh3Mf3v1p2QYJZODAKI8seV5fI0lt8G/+0SPb79ffP779Ai1/6A2BnBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBI0qBB3w9vb2n/4OXgQ96GPIBJ1B0EM0ZILOIOgBGjEx5xC0kQZMzHkEbaIBE/M1CNpAAybk6xD0D2nExHwtgn6RBkzMayDoF2jAhLwOgv4mjZiY10LQX6QBE/OaCPoLNGBiXhdBn9CACXltBH1AAybmPRD0ExowMe+DoIUGTMh7IegPNGJi3g9BfxIyMe/n9kFrwMS8t1sHrQET8v5uGbQGTMw9bhe0BkzMXW4VtAZMyH1uEbQGTMy96oPWgIm5W3XQGjAh96sNWiMm5nuoC1oDJuZ7qQpaAybm+6kJWgMm5HvaPmgNmJjvbeugNWBixrZBa8CEjIctg9aIiRnvtgpaAyZmqG2C1oAJGc9sEbRGTMw4snTQGjAx48yyQWvAxIyvWDJoDZiQ8VVLBa0BEzO+a5mgNWBixiuWCFoDJmS86vKgNWJixk9cFrQGTMxwuCRoDZiY4RIPWgMmZDjFgtaAiRkTIkFrwMSMKeNBa8CEjEljQWvAxIyEkaA1YGJGij1oDZiQkWQNWiMmZnxmopHxoPVvgHcTnYwGrb8H3k21QtC4xFQrBI1LTLVC0LjEVCsEjUtMtULQuMRUKwSNS0y1QtC4xFQrBI1LTLViDfph6qBpeo9V6Dl3NXUvgn5C77AiPfNupu5D0ELPvyo9904m70LQT+gdVqRn3snkXQj6gN7DQb9xV5PvQtDfoHdz0G/cweQbEPQP6X0d9BttJu9L0AP0DRz0GzubvBtBh+i7OOg3djF5D3vQD1OHbaOLddBvrGjyzONBuw/cTt/OQb9xtcnzEfQG9D1foTNf4Zo3cbZ3BL0pfeMz+v/f5ZznnKUIuoi+u3MHrnmuOUcIupR7B655rjlHCLqUeweuea45Rwi6lHsHrnmuOUcIupR7B655rjlHCLqUeweuea45R0aCfpg+OD7nfn/XPNecIwRdyv3+rnmuOUcIupT7/V3zXHOOEHQp9/u75rnmHCHoUu73d81zzTlC0KXc7++Y55hxhqBLud/fMc8x4wxBl3K/v2OeY8YZgi7lfn/HPMeMMwRdyv3+jnmOGWfGgn5IXADPud/eMc8x4wxBl3K/vWOeY8YZgi7lfnvHPMeMMwRdyv32jnmOGWcIupj77X86L9EDQSMm0QNBIyLVAkEjItUCQSMi1cJo0A+pi2BtqQ4IGhGpDggaEakOCBoRqQ4IGhGpDggaEakOCBoRqQ4IGhGpDgga45INEDTGJRsYD/oheSGsJ7l/gsa45P4JGuOS+ydojEvun6AxLrl/gsa45P4JGuOS+ydojEvun6AxLrl/gsao9O4jQT+kL4Y1pPdO0BiV3jtBY1R67wSNUem9EzRGpfdO0BiV3jtBY1R67wR9QM+7Cj3n6tLnJ+gn9Kwr0jOvKn3uWNAPyYu9ShewKj33qtLnJugndAkr0jOvKn3maNDANIJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGFYJGlX/s3hqxGPhcLQAAAABJRU5ErkJggg==\",\"phase_id\":\"CHARACTER_RECALL\",\"memory_id\":\"m-1\",\"session_id\":\"run-001\",\"memory_summary\":\"The child just submitted a drawing of a small house with a roof, walls, door and window. Make a distinct friendly response drawing that refers to the house.\",\"canvas_revision\":1,\"evidence_event_ids\":[\"e-1\"],\"stroke_summary\":\"player: house roof, walls, door, window\",\"request_id\":\"drawing-plan-5\"}",
+    "case_id": "case-05",
+    "drawing": "house",
+    "status": "live_plan_received",
+    "phase": "CHARACTER_RECALL",
+    "memory_condition": "刚提交",
+    "plan": {
+      "request_id": "drawing-plan-5",
+      "session_id": "run-001",
+      "phase_id": "CHARACTER_RECALL",
+      "canvas_revision": 1,
+      "memory_id": "m-1",
+      "v": 1,
+      "expression_intent": "remember_detail",
+      "evidence_event_ids": [
+        "e-1"
+      ],
+      "composition": {
+        "x": 0.18,
+        "y": 0.18,
+        "w": 0.64,
+        "h": 0.64
+      },
+      "strokes": [
+        {
+          "id": "stroke-1",
+          "points": [
+            {
+              "x": 0.566,
+              "y": 0.346,
+              "t": 0
+            },
+            {
+              "x": 0.57,
+              "y": 0.33,
+              "t": 120
+            },
+            {
+              "x": 0.585,
+              "y": 0.3,
+              "t": 250
+            },
+            {
+              "x": 0.606,
+              "y": 0.263,
+              "t": 360
+            },
+            {
+              "x": 0.63,
+              "y": 0.228,
+              "t": 470
+            },
+            {
+              "x": 0.646,
+              "y": 0.214,
+              "t": 580
+            },
+            {
+              "x": 0.657,
+              "y": 0.223,
+              "t": 650
+            },
+            {
+              "x": 0.681,
+              "y": 0.251,
+              "t": 760
+            },
+            {
+              "x": 0.708,
+              "y": 0.286,
+              "t": 890
+            },
+            {
+              "x": 0.735,
+              "y": 0.322,
+              "t": 1020
+            },
+            {
+              "x": 0.748,
+              "y": 0.338,
+              "t": 1130
+            },
+            {
+              "x": 0.73,
+              "y": 0.349,
+              "t": 1200
+            },
+            {
+              "x": 0.698,
+              "y": 0.352,
+              "t": 1260
+            },
+            {
+              "x": 0.658,
+              "y": 0.352,
+              "t": 1320
+            },
+            {
+              "x": 0.615,
+              "y": 0.352,
+              "t": 1380
+            },
+            {
+              "x": 0.575,
+              "y": 0.348,
+              "t": 1450
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-2",
+          "points": [
+            {
+              "x": 0.59,
+              "y": 0.359,
+              "t": 1550
+            },
+            {
+              "x": 0.588,
+              "y": 0.383,
+              "t": 1620
+            },
+            {
+              "x": 0.589,
+              "y": 0.41,
+              "t": 1690
+            },
+            {
+              "x": 0.591,
+              "y": 0.435,
+              "t": 1760
+            },
+            {
+              "x": 0.594,
+              "y": 0.455,
+              "t": 1830
+            },
+            {
+              "x": 0.609,
+              "y": 0.466,
+              "t": 1910
+            },
+            {
+              "x": 0.638,
+              "y": 0.47,
+              "t": 1990
+            },
+            {
+              "x": 0.672,
+              "y": 0.469,
+              "t": 2070
+            },
+            {
+              "x": 0.702,
+              "y": 0.462,
+              "t": 2150
+            },
+            {
+              "x": 0.71,
+              "y": 0.438,
+              "t": 2230
+            },
+            {
+              "x": 0.709,
+              "y": 0.41,
+              "t": 2310
+            },
+            {
+              "x": 0.708,
+              "y": 0.383,
+              "t": 2400
+            },
+            {
+              "x": 0.706,
+              "y": 0.359,
+              "t": 2480
+            }
+          ],
+          "width": 0.0065,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-3",
+          "points": [
+            {
+              "x": 0.638,
+              "y": 0.458,
+              "t": 2750
+            },
+            {
+              "x": 0.621,
+              "y": 0.457,
+              "t": 2840
+            },
+            {
+              "x": 0.618,
+              "y": 0.438,
+              "t": 2930
+            },
+            {
+              "x": 0.619,
+              "y": 0.418,
+              "t": 3020
+            },
+            {
+              "x": 0.625,
+              "y": 0.402,
+              "t": 3110
+            },
+            {
+              "x": 0.634,
+              "y": 0.392,
+              "t": 3200
+            },
+            {
+              "x": 0.643,
+              "y": 0.4,
+              "t": 3290
+            },
+            {
+              "x": 0.648,
+              "y": 0.418,
+              "t": 3380
+            },
+            {
+              "x": 0.647,
+              "y": 0.439,
+              "t": 3470
+            },
+            {
+              "x": 0.646,
+              "y": 0.455,
+              "t": 3560
+            }
+          ],
+          "width": 0.005,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-4",
+          "points": [
+            {
+              "x": 0.675,
+              "y": 0.414,
+              "t": 3750
+            },
+            {
+              "x": 0.673,
+              "y": 0.4,
+              "t": 3830
+            },
+            {
+              "x": 0.676,
+              "y": 0.389,
+              "t": 3910
+            },
+            {
+              "x": 0.686,
+              "y": 0.386,
+              "t": 3990
+            },
+            {
+              "x": 0.698,
+              "y": 0.389,
+              "t": 4070
+            },
+            {
+              "x": 0.7,
+              "y": 0.402,
+              "t": 4150
+            },
+            {
+              "x": 0.696,
+              "y": 0.416,
+              "t": 4230
+            },
+            {
+              "x": 0.684,
+              "y": 0.419,
+              "t": 4310
+            }
+          ],
+          "width": 0.0045,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-5",
+          "points": [
+            {
+              "x": 0.518,
+              "y": 0.321,
+              "t": 4450
+            },
+            {
+              "x": 0.539,
+              "y": 0.308,
+              "t": 4550
+            },
+            {
+              "x": 0.551,
+              "y": 0.3,
+              "t": 4650
+            },
+            {
+              "x": 0.561,
+              "y": 0.291,
+              "t": 4750
+            },
+            {
+              "x": 0.58,
+              "y": 0.299,
+              "t": 4850
+            },
+            {
+              "x": 0.565,
+              "y": 0.305,
+              "t": 4950
+            },
+            {
+              "x": 0.558,
+              "y": 0.316,
+              "t": 5050
+            },
+            {
+              "x": 0.573,
+              "y": 0.334,
+              "t": 5150
+            },
+            {
+              "x": 0.55,
+              "y": 0.328,
+              "t": 5250
+            },
+            {
+              "x": 0.528,
+              "y": 0.327,
+              "t": 5350
+            }
+          ],
+          "width": 0.0055,
+          "style": "blue-gray"
+        }
+      ],
+      "performance": {
+        "pause_ms": 350
+      },
+      "presentation": "place_between"
+    },
+    "preview": "case-05-character_recall.png"
+  },
+  {
+    "duration_ms": 101984,
+    "request": "{\"canvas_image_base64\":\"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\",\"phase_id\":\"GIFT_MISUNDERSTANDING\",\"memory_id\":\"m-live-e-6\",\"session_id\":\"run-001\",\"memory_summary\":\"The child offered a flower drawing. Earlier the character misunderstood it as a sun, then the child added a stem and leaves. Remember the misunderstanding gently and draw a meaningful response.\",\"canvas_revision\":1,\"evidence_event_ids\":[\"e-1\"],\"stroke_summary\":\"player: flower petals, stem, two leaves\",\"request_id\":\"drawing-plan-6\"}",
+    "case_id": "case-06",
+    "drawing": "flower",
+    "status": "live_plan_received",
+    "phase": "GIFT_MISUNDERSTANDING",
+    "memory_condition": "角色曾经回应",
+    "plan": {
+      "request_id": "drawing-plan-6",
+      "session_id": "run-001",
+      "phase_id": "GIFT_MISUNDERSTANDING",
+      "canvas_revision": 1,
+      "memory_id": "m-live-e-6",
+      "v": 1,
+      "expression_intent": "remember_detail",
+      "evidence_event_ids": [
+        "e-1"
+      ],
+      "composition": {
+        "x": 0.18,
+        "y": 0.18,
+        "w": 0.64,
+        "h": 0.64
+      },
+      "strokes": [
+        {
+          "id": "stroke-1",
+          "points": [
+            {
+              "x": 0.739,
+              "y": 0.196,
+              "t": 0
+            },
+            {
+              "x": 0.764,
+              "y": 0.191,
+              "t": 80
+            },
+            {
+              "x": 0.787,
+              "y": 0.198,
+              "t": 160
+            },
+            {
+              "x": 0.796,
+              "y": 0.216,
+              "t": 240
+            },
+            {
+              "x": 0.797,
+              "y": 0.24,
+              "t": 320
+            },
+            {
+              "x": 0.779,
+              "y": 0.249,
+              "t": 400
+            },
+            {
+              "x": 0.748,
+              "y": 0.247,
+              "t": 480
+            },
+            {
+              "x": 0.728,
+              "y": 0.235,
+              "t": 560
+            },
+            {
+              "x": 0.726,
+              "y": 0.213,
+              "t": 640
+            },
+            {
+              "x": 0.733,
+              "y": 0.202,
+              "t": 720
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-2",
+          "points": [
+            {
+              "x": 0.733,
+              "y": 0.226,
+              "t": 900
+            },
+            {
+              "x": 0.715,
+              "y": 0.223,
+              "t": 1020
+            },
+            {
+              "x": 0.696,
+              "y": 0.215,
+              "t": 1140
+            },
+            {
+              "x": 0.678,
+              "y": 0.206,
+              "t": 1260
+            },
+            {
+              "x": 0.663,
+              "y": 0.199,
+              "t": 1380
+            },
+            {
+              "x": 0.657,
+              "y": 0.201,
+              "t": 1440
+            },
+            {
+              "x": 0.655,
+              "y": 0.207,
+              "t": 1500
+            },
+            {
+              "x": 0.66,
+              "y": 0.212,
+              "t": 1540
+            },
+            {
+              "x": 0.666,
+              "y": 0.211,
+              "t": 1570
+            },
+            {
+              "x": 0.67,
+              "y": 0.205,
+              "t": 1600
+            }
+          ],
+          "width": 0.005,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-3",
+          "points": [
+            {
+              "x": 0.786,
+              "y": 0.198,
+              "t": 1750
+            },
+            {
+              "x": 0.798,
+              "y": 0.19,
+              "t": 1810
+            },
+            {
+              "x": 0.81,
+              "y": 0.187,
+              "t": 1870
+            },
+            {
+              "x": 0.817,
+              "y": 0.195,
+              "t": 1950
+            },
+            {
+              "x": 0.818,
+              "y": 0.208,
+              "t": 2030
+            },
+            {
+              "x": 0.813,
+              "y": 0.223,
+              "t": 2130
+            },
+            {
+              "x": 0.802,
+              "y": 0.236,
+              "t": 2230
+            },
+            {
+              "x": 0.792,
+              "y": 0.243,
+              "t": 2300
+            }
+          ],
+          "width": 0.005,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-4",
+          "points": [
+            {
+              "x": 0.75,
+              "y": 0.217,
+              "t": 2500
+            },
+            {
+              "x": 0.755,
+              "y": 0.22,
+              "t": 2560
+            },
+            {
+              "x": 0.76,
+              "y": 0.224,
+              "t": 2620
+            },
+            {
+              "x": 0.762,
+              "y": 0.231,
+              "t": 2680
+            },
+            {
+              "x": 0.762,
+              "y": 0.238,
+              "t": 2740
+            },
+            {
+              "x": 0.764,
+              "y": 0.231,
+              "t": 2800
+            },
+            {
+              "x": 0.765,
+              "y": 0.224,
+              "t": 2860
+            },
+            {
+              "x": 0.772,
+              "y": 0.219,
+              "t": 2940
+            },
+            {
+              "x": 0.779,
+              "y": 0.215,
+              "t": 3000
+            }
+          ],
+          "width": 0.004,
+          "style": "graphite-soft"
+        },
+        {
+          "id": "stroke-5",
+          "points": [
+            {
+              "x": 0.653,
+              "y": 0.225,
+              "t": 3300
+            },
+            {
+              "x": 0.658,
+              "y": 0.231,
+              "t": 3400
+            },
+            {
+              "x": 0.66,
+              "y": 0.236,
+              "t": 3500
+            },
+            {
+              "x": 0.656,
+              "y": 0.24,
+              "t": 3600
+            },
+            {
+              "x": 0.651,
+              "y": 0.238,
+              "t": 3700
+            },
+            {
+              "x": 0.649,
+              "y": 0.233,
+              "t": 3800
+            }
+          ],
+          "width": 0.005,
+          "style": "graphite-soft"
+        },
+        {
+          "id": "stroke-6",
+          "points": [
+            {
+              "x": 0.646,
+              "y": 0.247,
+              "t": 4000
+            },
+            {
+              "x": 0.651,
+              "y": 0.253,
+              "t": 4100
+            },
+            {
+              "x": 0.652,
+              "y": 0.258,
+              "t": 4200
+            },
+            {
+              "x": 0.648,
+              "y": 0.261,
+              "t": 4300
+            },
+            {
+              "x": 0.644,
+              "y": 0.258,
+              "t": 4400
+            },
+            {
+              "x": 0.643,
+              "y": 0.252,
+              "t": 4500
+            }
+          ],
+          "width": 0.005,
+          "style": "graphite-soft"
+        }
+      ],
+      "performance": {
+        "pause_ms": 350
+      },
+      "presentation": "place_between"
+    },
+    "preview": "case-06-gift_misunderstanding.png"
+  },
+  {
+    "duration_ms": 92905,
+    "request": "{\"canvas_image_base64\":\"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\",\"phase_id\":\"CHARACTER_RECALL\",\"memory_id\":\"m-1\",\"session_id\":\"run-001\",\"memory_summary\":\"The child offered a flower drawing. Earlier the character misunderstood it as a sun, then the child added a stem and leaves. Remember the misunderstanding gently and draw a meaningful response.\",\"canvas_revision\":1,\"evidence_event_ids\":[\"e-1\"],\"stroke_summary\":\"player: flower petals, stem, two leaves\",\"request_id\":\"drawing-plan-7\"}",
+    "case_id": "case-07",
+    "drawing": "flower",
+    "status": "live_plan_received",
+    "phase": "CHARACTER_RECALL",
+    "memory_condition": "角色曾经回应",
+    "plan": {
+      "request_id": "drawing-plan-7",
+      "session_id": "run-001",
+      "phase_id": "CHARACTER_RECALL",
+      "canvas_revision": 1,
+      "memory_id": "m-1",
+      "v": 1,
+      "expression_intent": "remember_detail",
+      "evidence_event_ids": [
+        "e-1"
+      ],
+      "composition": {
+        "x": 0.18,
+        "y": 0.18,
+        "w": 0.64,
+        "h": 0.64
+      },
+      "strokes": [
+        {
+          "id": "stroke-1",
+          "points": [
+            {
+              "x": 0.721,
+              "y": 0.43,
+              "t": 0
+            },
+            {
+              "x": 0.79,
+              "y": 0.426,
+              "t": 110
+            },
+            {
+              "x": 0.8,
+              "y": 0.441,
+              "t": 230
+            },
+            {
+              "x": 0.806,
+              "y": 0.482,
+              "t": 360
+            },
+            {
+              "x": 0.798,
+              "y": 0.503,
+              "t": 500
+            },
+            {
+              "x": 0.773,
+              "y": 0.512,
+              "t": 630
+            },
+            {
+              "x": 0.734,
+              "y": 0.508,
+              "t": 760
+            },
+            {
+              "x": 0.716,
+              "y": 0.488,
+              "t": 880
+            },
+            {
+              "x": 0.711,
+              "y": 0.458,
+              "t": 990
+            },
+            {
+              "x": 0.722,
+              "y": 0.433,
+              "t": 1090
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-2",
+          "points": [
+            {
+              "x": 0.718,
+              "y": 0.484,
+              "t": 1250
+            },
+            {
+              "x": 0.7,
+              "y": 0.478,
+              "t": 1370
+            },
+            {
+              "x": 0.684,
+              "y": 0.466,
+              "t": 1490
+            },
+            {
+              "x": 0.667,
+              "y": 0.453,
+              "t": 1610
+            },
+            {
+              "x": 0.655,
+              "y": 0.448,
+              "t": 1720
+            },
+            {
+              "x": 0.648,
+              "y": 0.455,
+              "t": 1810
+            },
+            {
+              "x": 0.65,
+              "y": 0.463,
+              "t": 1900
+            },
+            {
+              "x": 0.662,
+              "y": 0.464,
+              "t": 2010
+            },
+            {
+              "x": 0.678,
+              "y": 0.475,
+              "t": 2150
+            },
+            {
+              "x": 0.695,
+              "y": 0.489,
+              "t": 2280
+            },
+            {
+              "x": 0.714,
+              "y": 0.499,
+              "t": 2400
+            }
+          ],
+          "width": 0.005,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-3",
+          "points": [
+            {
+              "x": 0.799,
+              "y": 0.443,
+              "t": 2600
+            },
+            {
+              "x": 0.807,
+              "y": 0.441,
+              "t": 2720
+            },
+            {
+              "x": 0.814,
+              "y": 0.449,
+              "t": 2850
+            },
+            {
+              "x": 0.817,
+              "y": 0.463,
+              "t": 3000
+            },
+            {
+              "x": 0.816,
+              "y": 0.478,
+              "t": 3150
+            },
+            {
+              "x": 0.811,
+              "y": 0.492,
+              "t": 3290
+            },
+            {
+              "x": 0.802,
+              "y": 0.501,
+              "t": 3420
+            },
+            {
+              "x": 0.792,
+              "y": 0.502,
+              "t": 3550
+            }
+          ],
+          "width": 0.0045,
+          "style": "graphite-soft"
+        },
+        {
+          "id": "stroke-4",
+          "points": [
+            {
+              "x": 0.648,
+              "y": 0.467,
+              "t": 3750
+            },
+            {
+              "x": 0.64,
+              "y": 0.474,
+              "t": 3870
+            },
+            {
+              "x": 0.634,
+              "y": 0.472,
+              "t": 3980
+            },
+            {
+              "x": 0.627,
+              "y": 0.481,
+              "t": 4100
+            },
+            {
+              "x": 0.62,
+              "y": 0.479,
+              "t": 4210
+            },
+            {
+              "x": 0.612,
+              "y": 0.488,
+              "t": 4340
+            },
+            {
+              "x": 0.604,
+              "y": 0.496,
+              "t": 4460
+            }
+          ],
+          "width": 0.0035,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-5",
+          "points": [
+            {
+              "x": 0.738,
+              "y": 0.461,
+              "t": 4650
+            },
+            {
+              "x": 0.746,
+              "y": 0.465,
+              "t": 4760
+            },
+            {
+              "x": 0.755,
+              "y": 0.47,
+              "t": 4870
+            },
+            {
+              "x": 0.742,
+              "y": 0.472,
+              "t": 4980
+            },
+            {
+              "x": 0.753,
+              "y": 0.474,
+              "t": 5100
+            },
+            {
+              "x": 0.754,
+              "y": 0.481,
+              "t": 5230
+            },
+            {
+              "x": 0.756,
+              "y": 0.489,
+              "t": 5350
+            },
+            {
+              "x": 0.757,
+              "y": 0.495,
+              "t": 5480
+            }
+          ],
+          "width": 0.0034,
+          "style": "graphite-soft"
+        },
+        {
+          "id": "stroke-6",
+          "points": [
+            {
+              "x": 0.756,
+              "y": 0.479,
+              "t": 5650
+            },
+            {
+              "x": 0.767,
+              "y": 0.475,
+              "t": 5760
+            },
+            {
+              "x": 0.777,
+              "y": 0.47,
+              "t": 5880
+            },
+            {
+              "x": 0.786,
+              "y": 0.465,
+              "t": 6000
+            },
+            {
+              "x": 0.78,
+              "y": 0.473,
+              "t": 6110
+            },
+            {
+              "x": 0.769,
+              "y": 0.481,
+              "t": 6230
+            },
+            {
+              "x": 0.759,
+              "y": 0.487,
+              "t": 6350
+            }
+          ],
+          "width": 0.0034,
+          "style": "graphite-soft"
+        }
+      ],
+      "performance": {
+        "pause_ms": 350
+      },
+      "presentation": "place_between"
+    },
+    "preview": "case-07-character_recall.png"
+  },
+  {
+    "duration_ms": 57963,
+    "request": "{\"canvas_image_base64\":\"iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAASxSURBVHhe7dpBbhwxDERR38f3v1p2gYMEMTyoqGe62yJLqvzF21iAyQb/Ks7bx88fH0CKN/0BsDOCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSC3sj7+/sf+nN8IehFfMZ6hf4OEHQLDXEWnQOCnkJD66J7gKBP0ZAcdCeM/fdBazgOuhPuiw9a43HQnVBnq6BHgWg8DronfLYJWiPqpLtgXVsErYHNpLOwty2C/k1DPEt/D7JtEzRwBkEjCkEjCkEjCkEjCkEjCkEjCkEjCkEjCkEjCkFvjD/x/4ugN8X/WRkj6E0R9BhBb4qgxwh6QxozQX8h6A0R8zGC3hBBHyPoDaUEXfENBL2ZxJhnfgdBb6YqhE76DTO/g6A3UxVCF91/9jcQ9EYqQ+ig+1d8A0FvpDqGSrp71TcQ9EaqY6iie1fuT9Cb6Iihgu5dvT9B39BxGNUVxEy6c8fuBH1R53Eeuebepft27U3QF3Uf6Ded2TX3Lt21c2eCvshxJMfM79B9O3cm6AtcR3LNvUN37d6XoC9wHEpnds29Q/d07ErQJ+mhuo7lmHmH7unalaBPch3LNfcK3dG5J0Gf5DiYzuyae4Xu596RoE9wHcw19yzdb4UdCfoE19Fcc8/Q3VbZj6Bf0KN1HU5nds09Q/daaT+CfsF1NNfcV3Sv1fYj6Bdch3PNfUZ3Wmm3TwT9hOtwOrdz9hHdZ5W9FEE/4Tqea+4R3WeVvUYI+oAer/OArrkjussKOz1D0AecB3TOVrqLe59XCPqA64iuuSO6i3ufMwh6wHlE5+xHuodzlysIesB5SOfsT7qDa487CFroITuP6ZqrVtnjDoIWzmM6Zz9aYYe7CFo4o3LOTkHQD5xBOWcn2SLorkM7o3LOTrJ80F2H1jmVs0acs5MQ9F9dc0Z0dvf8JEsHrUeuPHTXnBHn7DRbBa3vs3TNOeKen2TZoPXIlYfumjOis7vnp1kyaD1w5ZF1TuWsEefsRFsEre8zdc4acc9Ps1zQeuDqI3fOUjq7e36i5YPW95k6Z4245ydaKmg9cPWRO2eNuOcnWjpofZ9JZ1XPG3HPT7RM0Hrc6gN3zjrinp9oiaA1ro4Dd89DjyWD1vfZuuehjz1ojasjsO556LNc0PpewTETPaxBa1hdcXXPQ5+lgtZ34Cpb0BozQWOGZYLWd+AOS9DEjCrtQWvMBI2Z7EHrO/AdrUFrzASN2axB6zvwXW1Ba8wEjQq2oPUdmKElaI2ZoFGlPGgNmZhRqT1ofQdmImhEaQ1a34DZyoMGOhE0ohA0ohA0ohA0ohA0ohA0Srj+qZagMZ3+Ma0zbILGVBoyQWN7GjNBAzcRNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKL8Aikvg6sJ0/ogAAAAAElFTkSuQmCC\",\"phase_id\":\"CO_CREATION\",\"memory_id\":\"m-live-e-8\",\"session_id\":\"run-001\",\"memory_summary\":\"The child and character drew together. The child added a wandering curve and three dots to the shared picture. Draw a new concrete little creature that echoes the curve and uses the three dots as meaningful details.\",\"canvas_revision\":1,\"evidence_event_ids\":[\"e-1\"],\"stroke_summary\":\"player: one winding curve and three separate dots\",\"request_id\":\"drawing-plan-8\"}",
+    "case_id": "case-08",
+    "drawing": "abstract",
+    "status": "live_plan_received",
+    "phase": "CO_CREATION",
+    "memory_condition": "共同创作后强记忆",
+    "plan": {
+      "request_id": "drawing-plan-8",
+      "session_id": "run-001",
+      "phase_id": "CO_CREATION",
+      "canvas_revision": 1,
+      "memory_id": "m-live-e-8",
+      "v": 1,
+      "expression_intent": "remember_detail",
+      "evidence_event_ids": [
+        "e-1"
+      ],
+      "composition": {
+        "x": 0.18,
+        "y": 0.18,
+        "w": 0.64,
+        "h": 0.64
+      },
+      "strokes": [
+        {
+          "id": "stroke-1",
+          "points": [
+            {
+              "x": 0.573,
+              "y": 0.758,
+              "t": 0
+            },
+            {
+              "x": 0.584,
+              "y": 0.75,
+              "t": 80
+            },
+            {
+              "x": 0.593,
+              "y": 0.747,
+              "t": 160
+            },
+            {
+              "x": 0.603,
+              "y": 0.755,
+              "t": 240
+            },
+            {
+              "x": 0.615,
+              "y": 0.749,
+              "t": 320
+            },
+            {
+              "x": 0.625,
+              "y": 0.735,
+              "t": 400
+            },
+            {
+              "x": 0.635,
+              "y": 0.728,
+              "t": 480
+            },
+            {
+              "x": 0.645,
+              "y": 0.718,
+              "t": 560
+            },
+            {
+              "x": 0.655,
+              "y": 0.709,
+              "t": 640
+            },
+            {
+              "x": 0.668,
+              "y": 0.699,
+              "t": 720
+            },
+            {
+              "x": 0.676,
+              "y": 0.688,
+              "t": 800
+            },
+            {
+              "x": 0.684,
+              "y": 0.678,
+              "t": 880
+            },
+            {
+              "x": 0.696,
+              "y": 0.672,
+              "t": 960
+            },
+            {
+              "x": 0.708,
+              "y": 0.674,
+              "t": 1040
+            },
+            {
+              "x": 0.721,
+              "y": 0.681,
+              "t": 1120
+            }
+          ],
+          "width": 0.005,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-2",
+          "points": [
+            {
+              "x": 0.717,
+              "y": 0.687,
+              "t": 1300
+            },
+            {
+              "x": 0.704,
+              "y": 0.691,
+              "t": 1380
+            },
+            {
+              "x": 0.694,
+              "y": 0.698,
+              "t": 1460
+            },
+            {
+              "x": 0.686,
+              "y": 0.708,
+              "t": 1540
+            },
+            {
+              "x": 0.68,
+              "y": 0.719,
+              "t": 1620
+            },
+            {
+              "x": 0.668,
+              "y": 0.724,
+              "t": 1700
+            },
+            {
+              "x": 0.653,
+              "y": 0.727,
+              "t": 1780
+            },
+            {
+              "x": 0.641,
+              "y": 0.727,
+              "t": 1860
+            },
+            {
+              "x": 0.63,
+              "y": 0.733,
+              "t": 1940
+            }
+          ],
+          "width": 0.0045,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-3",
+          "points": [
+            {
+              "x": 0.687,
+              "y": 0.717,
+              "t": 2400
+            },
+            {
+              "x": 0.689,
+              "y": 0.731,
+              "t": 2500
+            },
+            {
+              "x": 0.691,
+              "y": 0.744,
+              "t": 2600
+            },
+            {
+              "x": 0.689,
+              "y": 0.753,
+              "t": 2700
+            },
+            {
+              "x": 0.696,
+              "y": 0.756,
+              "t": 2800
+            },
+            {
+              "x": 0.702,
+              "y": 0.754,
+              "t": 2900
+            },
+            {
+              "x": 0.699,
+              "y": 0.748,
+              "t": 3000
+            }
+          ],
+          "width": 0.0045,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-4",
+          "points": [
+            {
+              "x": 0.651,
+              "y": 0.725,
+              "t": 3200
+            },
+            {
+              "x": 0.648,
+              "y": 0.738,
+              "t": 3300
+            },
+            {
+              "x": 0.646,
+              "y": 0.75,
+              "t": 3400
+            },
+            {
+              "x": 0.638,
+              "y": 0.759,
+              "t": 3500
+            },
+            {
+              "x": 0.63,
+              "y": 0.761,
+              "t": 3600
+            },
+            {
+              "x": 0.632,
+              "y": 0.754,
+              "t": 3700
+            },
+            {
+              "x": 0.64,
+              "y": 0.749,
+              "t": 3800
+            }
+          ],
+          "width": 0.0045,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-5",
+          "points": [
+            {
+              "x": 0.6475,
+              "y": 0.7202,
+              "t": 4300
+            },
+            {
+              "x": 0.649,
+              "y": 0.7205,
+              "t": 4400
+            },
+            {
+              "x": 0.6482,
+              "y": 0.7211,
+              "t": 4500
+            },
+            {
+              "x": 0.6495,
+              "y": 0.7215,
+              "t": 4600
+            },
+            {
+              "x": 0.6478,
+              "y": 0.7217,
+              "t": 4700
+            },
+            {
+              "x": 0.6485,
+              "y": 0.7208,
+              "t": 4800
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-6",
+          "points": [
+            {
+              "x": 0.6615,
+              "y": 0.7138,
+              "t": 5100
+            },
+            {
+              "x": 0.663,
+              "y": 0.7141,
+              "t": 5200
+            },
+            {
+              "x": 0.6622,
+              "y": 0.7147,
+              "t": 5300
+            },
+            {
+              "x": 0.6635,
+              "y": 0.7151,
+              "t": 5400
+            },
+            {
+              "x": 0.6618,
+              "y": 0.7153,
+              "t": 5500
+            },
+            {
+              "x": 0.6625,
+              "y": 0.7144,
+              "t": 5600
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-7",
+          "points": [
+            {
+              "x": 0.6745,
+              "y": 0.7048,
+              "t": 5900
+            },
+            {
+              "x": 0.676,
+              "y": 0.7051,
+              "t": 6000
+            },
+            {
+              "x": 0.6752,
+              "y": 0.7057,
+              "t": 6100
+            },
+            {
+              "x": 0.6765,
+              "y": 0.7061,
+              "t": 6200
+            },
+            {
+              "x": 0.6748,
+              "y": 0.7063,
+              "t": 6300
+            },
+            {
+              "x": 0.6755,
+              "y": 0.7054,
+              "t": 6400
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        }
+      ],
+      "performance": {
+        "pause_ms": 350
+      },
+      "presentation": "place_between"
+    },
+    "preview": "case-08-co_creation.png"
+  },
+  {
+    "duration_ms": 54469,
+    "request": "{\"canvas_image_base64\":\"iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAASxSURBVHhe7dpBbhwxDERR38f3v1p2gYMEMTyoqGe62yJLqvzF21iAyQb/Ks7bx88fH0CKN/0BsDOCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSCRhSC3sj7+/sf+nN8IehFfMZ6hf4OEHQLDXEWnQOCnkJD66J7gKBP0ZAcdCeM/fdBazgOuhPuiw9a43HQnVBnq6BHgWg8DronfLYJWiPqpLtgXVsErYHNpLOwty2C/k1DPEt/D7JtEzRwBkEjCkEjCkEjCkEjCkEjCkEjCkEjCkEjCkEjCkFvjD/x/4ugN8X/WRkj6E0R9BhBb4qgxwh6QxozQX8h6A0R8zGC3hBBHyPoDaUEXfENBL2ZxJhnfgdBb6YqhE76DTO/g6A3UxVCF91/9jcQ9EYqQ+ig+1d8A0FvpDqGSrp71TcQ9EaqY6iie1fuT9Cb6Iihgu5dvT9B39BxGNUVxEy6c8fuBH1R53Eeuebepft27U3QF3Uf6Ded2TX3Lt21c2eCvshxJMfM79B9O3cm6AtcR3LNvUN37d6XoC9wHEpnds29Q/d07ErQJ+mhuo7lmHmH7unalaBPch3LNfcK3dG5J0Gf5DiYzuyae4Xu596RoE9wHcw19yzdb4UdCfoE19Fcc8/Q3VbZj6Bf0KN1HU5nds09Q/daaT+CfsF1NNfcV3Sv1fYj6Bdch3PNfUZ3Wmm3TwT9hOtwOrdz9hHdZ5W9FEE/4Tqea+4R3WeVvUYI+oAer/OArrkjussKOz1D0AecB3TOVrqLe59XCPqA64iuuSO6i3ufMwh6wHlE5+xHuodzlysIesB5SOfsT7qDa487CFroITuP6ZqrVtnjDoIWzmM6Zz9aYYe7CFo4o3LOTkHQD5xBOWcn2SLorkM7o3LOTrJ80F2H1jmVs0acs5MQ9F9dc0Z0dvf8JEsHrUeuPHTXnBHn7DRbBa3vs3TNOeKen2TZoPXIlYfumjOis7vnp1kyaD1w5ZF1TuWsEefsRFsEre8zdc4acc9Ps1zQeuDqI3fOUjq7e36i5YPW95k6Z4245ydaKmg9cPWRO2eNuOcnWjpofZ9JZ1XPG3HPT7RM0Hrc6gN3zjrinp9oiaA1ro4Dd89DjyWD1vfZuuehjz1ojasjsO556LNc0PpewTETPaxBa1hdcXXPQ5+lgtZ34Cpb0BozQWOGZYLWd+AOS9DEjCrtQWvMBI2Z7EHrO/AdrUFrzASN2axB6zvwXW1Ba8wEjQq2oPUdmKElaI2ZoFGlPGgNmZhRqT1ofQdmImhEaQ1a34DZyoMGOhE0ohA0ohA0ohA0ohA0ohA0Srj+qZagMZ3+Ma0zbILGVBoyQWN7GjNBAzcRNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKIQNKL8Aikvg6sJ0/ogAAAAAElFTkSuQmCC\",\"phase_id\":\"CHARACTER_RECALL\",\"memory_id\":\"m-1\",\"session_id\":\"run-001\",\"memory_summary\":\"The child and character drew together. The child added a wandering curve and three dots to the shared picture. Draw a new concrete little creature that echoes the curve and uses the three dots as meaningful details.\",\"canvas_revision\":1,\"evidence_event_ids\":[\"e-1\"],\"stroke_summary\":\"player: one winding curve and three separate dots\",\"request_id\":\"drawing-plan-9\"}",
+    "case_id": "case-09",
+    "drawing": "abstract",
+    "status": "live_plan_received",
+    "phase": "CHARACTER_RECALL",
+    "memory_condition": "共同创作后强记忆",
+    "plan": {
+      "request_id": "drawing-plan-9",
+      "session_id": "run-001",
+      "phase_id": "CHARACTER_RECALL",
+      "canvas_revision": 1,
+      "memory_id": "m-1",
+      "v": 1,
+      "expression_intent": "remember_detail",
+      "evidence_event_ids": [
+        "e-1"
+      ],
+      "composition": {
+        "x": 0.18,
+        "y": 0.18,
+        "w": 0.64,
+        "h": 0.64
+      },
+      "strokes": [
+        {
+          "id": "stroke-1",
+          "points": [
+            {
+              "x": 0.245,
+              "y": 0.775,
+              "t": 0
+            },
+            {
+              "x": 0.275,
+              "y": 0.735,
+              "t": 90
+            },
+            {
+              "x": 0.3,
+              "y": 0.685,
+              "t": 180
+            },
+            {
+              "x": 0.325,
+              "y": 0.72,
+              "t": 270
+            },
+            {
+              "x": 0.345,
+              "y": 0.75,
+              "t": 360
+            },
+            {
+              "x": 0.375,
+              "y": 0.69,
+              "t": 450
+            },
+            {
+              "x": 0.4,
+              "y": 0.66,
+              "t": 540
+            },
+            {
+              "x": 0.425,
+              "y": 0.71,
+              "t": 630
+            },
+            {
+              "x": 0.45,
+              "y": 0.75,
+              "t": 720
+            },
+            {
+              "x": 0.48,
+              "y": 0.7,
+              "t": 810
+            },
+            {
+              "x": 0.505,
+              "y": 0.665,
+              "t": 900
+            },
+            {
+              "x": 0.545,
+              "y": 0.67,
+              "t": 990
+            },
+            {
+              "x": 0.575,
+              "y": 0.705,
+              "t": 1080
+            },
+            {
+              "x": 0.58,
+              "y": 0.75,
+              "t": 1170
+            },
+            {
+              "x": 0.555,
+              "y": 0.775,
+              "t": 1260
+            },
+            {
+              "x": 0.515,
+              "y": 0.78,
+              "t": 1350
+            },
+            {
+              "x": 0.475,
+              "y": 0.77,
+              "t": 1440
+            },
+            {
+              "x": 0.435,
+              "y": 0.775,
+              "t": 1530
+            },
+            {
+              "x": 0.395,
+              "y": 0.768,
+              "t": 1620
+            },
+            {
+              "x": 0.355,
+              "y": 0.775,
+              "t": 1710
+            },
+            {
+              "x": 0.315,
+              "y": 0.77,
+              "t": 1800
+            },
+            {
+              "x": 0.275,
+              "y": 0.778,
+              "t": 1890
+            },
+            {
+              "x": 0.25,
+              "y": 0.774,
+              "t": 1980
+            }
+          ],
+          "width": 0.006,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-2",
+          "points": [
+            {
+              "x": 0.545,
+              "y": 0.67,
+              "t": 2000
+            },
+            {
+              "x": 0.548,
+              "y": 0.658,
+              "t": 2050
+            },
+            {
+              "x": 0.552,
+              "y": 0.645,
+              "t": 2100
+            },
+            {
+              "x": 0.556,
+              "y": 0.635,
+              "t": 2150
+            },
+            {
+              "x": 0.565,
+              "y": 0.625,
+              "t": 2200
+            },
+            {
+              "x": 0.575,
+              "y": 0.618,
+              "t": 2250
+            }
+          ],
+          "width": 0.004,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-3",
+          "points": [
+            {
+              "x": 0.558,
+              "y": 0.672,
+              "t": 2300
+            },
+            {
+              "x": 0.565,
+              "y": 0.66,
+              "t": 2350
+            },
+            {
+              "x": 0.572,
+              "y": 0.648,
+              "t": 2400
+            },
+            {
+              "x": 0.58,
+              "y": 0.638,
+              "t": 2450
+            },
+            {
+              "x": 0.59,
+              "y": 0.63,
+              "t": 2500
+            },
+            {
+              "x": 0.6,
+              "y": 0.626,
+              "t": 2550
+            }
+          ],
+          "width": 0.004,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-4",
+          "points": [
+            {
+              "x": 0.275,
+              "y": 0.782,
+              "t": 2600
+            },
+            {
+              "x": 0.285,
+              "y": 0.798,
+              "t": 2700
+            },
+            {
+              "x": 0.295,
+              "y": 0.782,
+              "t": 2800
+            },
+            {
+              "x": 0.315,
+              "y": 0.797,
+              "t": 2900
+            },
+            {
+              "x": 0.335,
+              "y": 0.78,
+              "t": 3000
+            },
+            {
+              "x": 0.365,
+              "y": 0.796,
+              "t": 3100
+            },
+            {
+              "x": 0.395,
+              "y": 0.78,
+              "t": 3200
+            },
+            {
+              "x": 0.425,
+              "y": 0.795,
+              "t": 3300
+            },
+            {
+              "x": 0.455,
+              "y": 0.78,
+              "t": 3400
+            },
+            {
+              "x": 0.485,
+              "y": 0.793,
+              "t": 3500
+            },
+            {
+              "x": 0.515,
+              "y": 0.78,
+              "t": 3600
+            }
+          ],
+          "width": 0.0045,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-5",
+          "points": [
+            {
+              "x": 0.286,
+              "y": 0.73,
+              "t": 3700
+            },
+            {
+              "x": 0.289,
+              "y": 0.727,
+              "t": 3750
+            },
+            {
+              "x": 0.292,
+              "y": 0.729,
+              "t": 3800
+            },
+            {
+              "x": 0.293,
+              "y": 0.732,
+              "t": 3850
+            },
+            {
+              "x": 0.29,
+              "y": 0.735,
+              "t": 3900
+            },
+            {
+              "x": 0.287,
+              "y": 0.733,
+              "t": 3950
+            }
+          ],
+          "width": 0.008,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-6",
+          "points": [
+            {
+              "x": 0.395,
+              "y": 0.712,
+              "t": 4000
+            },
+            {
+              "x": 0.398,
+              "y": 0.709,
+              "t": 4050
+            },
+            {
+              "x": 0.401,
+              "y": 0.711,
+              "t": 4100
+            },
+            {
+              "x": 0.402,
+              "y": 0.714,
+              "t": 4150
+            },
+            {
+              "x": 0.399,
+              "y": 0.717,
+              "t": 4200
+            },
+            {
+              "x": 0.396,
+              "y": 0.715,
+              "t": 4250
+            }
+          ],
+          "width": 0.008,
+          "style": "blue-gray"
+        },
+        {
+          "id": "stroke-7",
+          "points": [
+            {
+              "x": 0.501,
+              "y": 0.712,
+              "t": 4300
+            },
+            {
+              "x": 0.504,
+              "y": 0.709,
+              "t": 4350
+            },
+            {
+              "x": 0.507,
+              "y": 0.711,
+              "t": 4400
+            },
+            {
+              "x": 0.508,
+              "y": 0.714,
+              "t": 4450
+            },
+            {
+              "x": 0.505,
+              "y": 0.717,
+              "t": 4500
+            },
+            {
+              "x": 0.502,
+              "y": 0.715,
+              "t": 4550
+            }
+          ],
+          "width": 0.008,
+          "style": "blue-gray"
+        }
+      ],
+      "performance": {
+        "pause_ms": 350
+      },
+      "presentation": "place_between"
+    },
+    "preview": "case-09-character_recall.png"
+  }
+]
