@@ -48,6 +48,7 @@ let characterVisualTimer: number | null = null;
 const recalledMemoryIds = new Set<string>();
 let sessionNumber = 1;
 let activeAnalyze: AbortController | null = null;
+let analyzeGeneration = 0;
 const aiDebug = new AiDebugPanel(() => ({ phase: gameFlow.getCurrentPhase() ?? "BOOT", drawings: canvasSystem?.getDrawings().map((drawing) => ({ drawing_id: drawing.drawing_id, revision: drawing.revision })) ?? [], events: eventRecorder.getEvents().map((event) => `${event.event_id} ${event.type}`) }));
 const aiStatus = document.createElement("p");
 aiStatus.className = "status";
@@ -70,8 +71,13 @@ else void aiClient.getHealth().then((health) => {
   aiDebug.updateMode("demo", true, "服务未连接");
 });
 
-function consumeAnalyzeResult(result: AnalyzeResult): void {
+function consumeAnalyzeResult(result: AnalyzeResult, generation: number, requestPhase: PhaseId, requestRevision: number): void {
   const drawing = canvasSystem?.getDrawing(result.drawingId);
+  if (generation !== analyzeGeneration || result.phaseId !== requestPhase || result.revision !== requestRevision) {
+    eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: gameFlow.getCurrentPhase() ?? "BOOT", drawing_id: result.drawingId, payload: { stale: true, request_id: result.requestId, revision: result.revision, reason: "request_generation_or_identity_changed" } });
+    processNewEvents();
+    return;
+  }
   if (!drawing || gameFlow.getCurrentPhase() !== result.phaseId || drawing.revision !== result.revision || canvasSystem?.isDrawing()) {
     eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: gameFlow.getCurrentPhase() ?? "BOOT", drawing_id: result.drawingId, payload: { stale: true, request_id: result.requestId, revision: result.revision } });
     processNewEvents();
@@ -96,6 +102,7 @@ function consumeAnalyzeResult(result: AnalyzeResult): void {
 function analyzeDrawing(drawing: DrawingObject): void {
   if (!canvasSystem || drawing.owner !== "player" || drawing.visibility !== "visible") return;
   activeAnalyze?.abort();
+  const generation = ++analyzeGeneration;
   const controller = new AbortController();
   activeAnalyze = controller;
   const dataUrl = canvasSystem.exportPng();
@@ -109,14 +116,15 @@ function analyzeDrawing(drawing: DrawingObject): void {
     owner: drawing.owner, imageBase64, characterState: "curious", recentEvents: eventRecorder.getEvents().slice(-20).map((event) => event.type),
     memories: memoryBuilder.build(canvasSystem.getDrawings(), canvasSystem.getAllStrokes(), eventRecorder.getEvents()).slice(0, 3).map((memory) => ({ memory_id: memory.memory_id, summary: `${memory.character_interpretation}; ${memory.character_action}; ${memory.outcome}`.slice(0, 500) })),
     allowedActions: [...CHARACTER_ACTIONS],
-  }, controller.signal).then(consumeAnalyzeResult).catch((error: unknown) => {
+  }, controller.signal).then((result) => consumeAnalyzeResult(result, generation, requestPhase, requestRevision)).catch((error: unknown) => {
     if (error instanceof DOMException && error.name === "AbortError") return;
-    status.textContent = "分析暂不可用，你可以继续绘画。";
     const currentPhase = gameFlow.getCurrentPhase();
-    if (currentPhase === requestPhase && drawing.revision === requestRevision && !canvasSystem?.isDrawing() && ["IDENTITY", "GIFT_MISUNDERSTANDING", "CHARACTER_HABIT", "CO_CREATION", "PLAYER_MOMENT"].includes(currentPhase)) {
-      actOnDrawing(drawing, currentPhase);
-    }
+    if (generation !== analyzeGeneration || !currentPhase || currentPhase !== requestPhase || drawing.revision !== requestRevision || canvasSystem?.isDrawing()) return;
+    status.textContent = "分析暂不可用，你可以继续绘画。";
+    if (["IDENTITY", "GIFT_MISUNDERSTANDING", "CHARACTER_HABIT", "CO_CREATION", "PLAYER_MOMENT"].includes(currentPhase)) actOnDrawing(drawing, currentPhase);
     processNewEvents();
+  }).finally(() => {
+    if (generation === analyzeGeneration && activeAnalyze === controller) activeAnalyze = null;
   });
 }
 
@@ -189,6 +197,9 @@ function scheduleCompanionship(): void {
 
 function renderPhase(phase: PhaseId): void {
   window.clearTimeout(quietTimer);
+  analyzeGeneration += 1;
+  activeAnalyze?.abort();
+  activeAnalyze = null;
   audioCuePlayer.play(phase === "ENDING" ? "ending" : "phase_enter");
   const copy = getPhaseCopy(phase);
   phaseTitle.textContent = copy.title;
@@ -291,6 +302,7 @@ canvasSystem = new CanvasSystem({
   onPlayerStartedDrawing: () => {
     gameFlow.setInteractionState({ playerDrawing: true, characterBusy: characterController?.isBusy() ?? false });
     window.clearTimeout(quietTimer);
+    analyzeGeneration += 1;
     activeAnalyze?.abort();
     activeAnalyze = null;
     audioCuePlayer.play("paper_touch");
