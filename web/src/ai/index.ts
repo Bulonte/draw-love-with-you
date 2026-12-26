@@ -33,3 +33,4 @@ export interface AiClient {
 
 export interface AiModeState { mode: AiMode; fallback: boolean; }
 export { HttpAiClient, AnalyzeValidationError, validateAnalyzeResponse } from "./AiClient.js";
+export { DrawingPlanClient } from "./DrawingPlanClient.js";

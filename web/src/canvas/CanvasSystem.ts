@@ -80,6 +80,8 @@ export class CanvasSystem {
     return this.activeDrawStroke !== null;
   }
 
+  public getCanvasRevision(): number { return this.store.getDrawings().reduce((sum, drawing) => sum + drawing.revision, 0); }
+
   public isTransforming(): boolean {
     return this.interaction.isTransforming();
   }
@@ -237,6 +239,16 @@ export class CanvasSystem {
     onProgress: (progress: number) => void,
   ): Promise<boolean> {
     return this.characterOps.drawResponse(drawingId, points, onProgress);
+  }
+
+  public cancelCharacterDrawing(): void { this.characterOps.cancel(); }
+
+  public drawCharacterPlanStroke(points: readonly StrokePoint[], color: string, width: number, validate: () => boolean, onProgress: (progress: number) => void): Promise<{ drawingId: string; completed: boolean } | null> {
+    return this.characterOps.drawPlanStroke(points, color, width, validate, onProgress);
+  }
+
+  public drawCharacterPlanOnDrawing(drawingId: string, points: readonly StrokePoint[], color: string, width: number, validate: () => boolean, onProgress: (progress: number) => void): Promise<boolean> {
+    return this.characterOps.animatePlanInDrawing(drawingId, points, color, width, validate, onProgress);
   }
 
   private bindEvents(): void {

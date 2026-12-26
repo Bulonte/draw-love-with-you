@@ -44,22 +44,36 @@ export class CharacterDrawingOps {
     drawingId: string,
     points: readonly StrokePoint[],
     onProgress: (progress: number) => void,
+    options: { color?: string; width?: number; validate?: () => boolean } = {},
   ): Promise<boolean> {
-    if (points.length < 2 || this.deps.isPlayerDrawing() || this.characterStrokeFrame !== null) return false;
+    if (points.length < 2 || this.deps.isPlayerDrawing() || this.characterStrokeFrame !== null || (options.validate && !options.validate())) return false;
     const drawing = this.deps.store.getDrawing(drawingId);
     if (!drawing || drawing.visibility !== "visible") return false;
-    const stroke = this.deps.store.addStroke({ owner: "character", drawingId, createdAtMs: this.deps.elapsedMs(), color: "blue-gray", width: 0.004, points: [{ ...points[0] }] });
-    return this.animateStroke(stroke.stroke_id, points, onProgress);
+    const stroke = this.deps.store.addStroke({ owner: "character", drawingId, createdAtMs: this.deps.elapsedMs(), color: options.color ?? "blue-gray", width: options.width ?? 0.004, points: [{ ...points[0] }] });
+    return this.animateStroke(stroke.stroke_id, points, onProgress, options.validate);
   }
 
-  private animateStroke(strokeId: string, points: readonly StrokePoint[], onProgress: (progress: number) => void): Promise<boolean> {
+  public async drawPlanStroke(points: readonly StrokePoint[], color: string, width: number, validate: () => boolean, onProgress: (progress: number) => void): Promise<{ drawingId: string; completed: boolean } | null> {
+    if (points.length < 2 || this.deps.isPlayerDrawing() || this.characterStrokeFrame !== null || !validate()) return null;
+    const stroke = this.deps.store.addStroke({ owner: "character", createdAtMs: this.deps.elapsedMs(), color, width, points: [{ ...points[0] }] });
+    const drawingId = stroke.group_id;
+    const completed = await this.animateStroke(stroke.stroke_id, points, onProgress, validate);
+    this.deps.publishFacts();
+    return { drawingId, completed };
+  }
+
+  public async animatePlanInDrawing(drawingId: string, points: readonly StrokePoint[], color: string, width: number, validate: () => boolean, onProgress: (progress: number) => void): Promise<boolean> {
+    return this.drawResponse(drawingId, points, onProgress, { color, width, validate });
+  }
+
+  private animateStroke(strokeId: string, points: readonly StrokePoint[], onProgress: (progress: number) => void, validate: () => boolean = () => true): Promise<boolean> {
     const startedAt = performance.now();
     this.characterStrokeCancelled = false;
     return new Promise((resolve) => {
       this.characterStrokeResolve = resolve;
       let nextPoint = 1;
       const drawFrame = (time: number): void => {
-        if (this.deps.isPlayerDrawing() || this.characterStrokeCancelled) {
+        if (this.deps.isPlayerDrawing() || this.characterStrokeCancelled || !validate()) {
           this.characterStrokeFrame = null;
           this.characterStrokeCancelled = false;
           this.characterStrokeResolve = null;

@@ -88,6 +88,80 @@ func newJSONUpstreamClient(config UpstreamConfig, timeout time.Duration) Upstrea
 	return &jsonUpstreamClient{config: config, client: client, timeout: timeout}
 }
 
+func (upstream *jsonUpstreamClient) DrawingPlan(ctx context.Context, request drawingPlanRequest) (drawingPlanResponse, error) {
+	body, err := json.Marshal(drawingPlanCompletionRequest(request, upstream.config.Model))
+	if err != nil {
+		return drawingPlanResponse{}, fmt.Errorf("encode drawing plan request: %w", err)
+	}
+	callCtx, cancel := context.WithTimeout(ctx, upstream.timeout)
+	defer cancel()
+	httpRequest, err := http.NewRequestWithContext(callCtx, http.MethodPost, upstream.config.Endpoint, strings.NewReader(string(body)))
+	if err != nil {
+		return drawingPlanResponse{}, fmt.Errorf("create drawing plan request: %w", err)
+	}
+	httpRequest.Header.Set("Content-Type", "application/json")
+	credential := upstream.config.APIKey
+	if strings.EqualFold(upstream.config.keyHeaderName(), "Authorization") && !strings.Contains(credential, " ") {
+		credential = "Bearer " + credential
+	}
+	httpRequest.Header.Set(upstream.config.keyHeaderName(), credential)
+	httpResponse, err := upstream.client.Do(httpRequest)
+	if err != nil {
+		return drawingPlanResponse{}, fmt.Errorf("upstream plan call failed: %w", err)
+	}
+	defer httpResponse.Body.Close()
+	if httpResponse.StatusCode != http.StatusOK {
+		snippet, _ := io.ReadAll(io.LimitReader(httpResponse.Body, 4096))
+		sanitized := strings.ReplaceAll(string(snippet), upstream.config.APIKey, "[REDACTED]")
+		log.Printf("upstream drawing plan rejected: status=%d body=%s", httpResponse.StatusCode, sanitized)
+		return drawingPlanResponse{}, fmt.Errorf("upstream plan status %d", httpResponse.StatusCode)
+	}
+	raw, err := io.ReadAll(io.LimitReader(httpResponse.Body, maxUpstreamBodyBytes+1))
+	if err != nil || len(raw) > maxUpstreamBodyBytes {
+		return drawingPlanResponse{}, fmt.Errorf("read upstream plan response failed")
+	}
+	var envelope struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if json.Unmarshal(raw, &envelope) != nil || len(envelope.Choices) != 1 {
+		return drawingPlanResponse{}, fmt.Errorf("decode upstream plan completion failed")
+	}
+	content := strings.TrimSpace(envelope.Choices[0].Message.Content)
+	content = strings.TrimSpace(strings.TrimPrefix(content, "```json"))
+	content = strings.TrimSpace(strings.TrimPrefix(content, "```"))
+	content = strings.TrimSpace(strings.TrimSuffix(content, "```"))
+	var response drawingPlanResponse
+	decoder := json.NewDecoder(strings.NewReader(content))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&response) != nil || decoder.Decode(new(any)) != io.EOF {
+		return drawingPlanResponse{}, fmt.Errorf("decode drawing plan failed")
+	}
+	return response, nil
+}
+
+func drawingPlanCompletionRequest(request drawingPlanRequest, model string) map[string]any {
+	contract := drawingPlanResponse{RequestID: request.RequestID, SessionID: request.SessionID, PhaseID: request.PhaseID, CanvasRevision: request.CanvasRevision, MemoryID: request.MemoryID, V: 1, ExpressionIntent: "remember_detail", EvidenceEventIDs: request.EvidenceEventIDs, Strokes: []plannedStroke{{ID: "stroke-1", Points: []plannedPoint{{X: .3, Y: .3, T: 0}, {X: .4, Y: .35, T: 200}, {X: .45, Y: .4, T: 400}}, Width: .004, Style: "blue-gray"}}, Performance: struct {
+		PauseMS int `json:"pause_ms"`
+	}{PauseMS: 350}, Presentation: "place_between"}
+	contract.Composition.X, contract.Composition.Y, contract.Composition.W, contract.Composition.H = .18, .18, .64, .64
+	imageData, err := encodeUpstreamBase64(request.CanvasImageBase64)
+	if err != nil {
+		imageData = ""
+	}
+	userContent := []any{map[string]string{"type": "text", "text": fmt.Sprintf("Validated response contract: %s\\nTrue memory: %s\\nVisible original stroke summary: %s\\nUse the image as the actual paper context. Add a distinctly new character drawing that recalls the specific memorable change or interaction. Keep it visually separate from the source drawing, but recognizable as a response to it.", mustJSON(contract), request.MemorySummary, request.StrokeSummary)}}
+	if imageData != "" {
+		userContent = append(userContent, map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:image/png;base64," + imageData}})
+	}
+	return map[string]any{"model": model, "temperature": .85, "response_format": map[string]string{"type": "json_object"}, "messages": []any{
+		map[string]string{"role": "system", "content": "Draw one new, specific, childlike doodle that responds to the supplied true memory and the visible paper. Build a recognizable silhouette with varied straight and curved segments, then add at least two details that specifically match the memory. Do not default to circles, loops, faces, smileys, generic blobs, or decorative arcs. The points must form a legible object or creature; choose its shape from the memory and image, not from a canned symbol. Use 3-7 deliberate strokes: silhouette, structural feature, and meaningful details. Coordinates are normalized; do not trace or cover the player's drawing. Return exactly the response JSON schema with identity and evidence copied exactly. Use 3-7 strokes, 6-35 distinct points each, include visible direction changes and corners where suitable, times nondecreasing 0..8000. Each stroke ID unique, style blue-gray or graphite-soft, width .003..012. Composition must contain every point. Make the drawing recognizable as a concrete response rather than abstract marks."},
+		map[string]any{"role": "user", "content": userContent},
+	}}
+}
+
 func (upstream *jsonUpstreamClient) Analyze(ctx context.Context, request analyzeRequest) (analyzeResponse, error) {
 	body, err := json.Marshal(chatCompletionRequest(request, upstream.config.Model))
 	if err != nil {

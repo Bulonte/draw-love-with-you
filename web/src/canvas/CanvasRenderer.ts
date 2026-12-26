@@ -141,15 +141,21 @@ export class CanvasRenderer {
       ctx.fill();
       return;
     }
+    const freehandStyle = stroke.owner === "character" && stroke.points.length >= 6;
     ctx.beginPath();
     ctx.moveTo(points[0].x, points[0].y);
-    for (let index = 1; index < points.length - 1; index += 1) {
-      const midX = (points[index].x + points[index + 1].x) / 2;
-      const midY = (points[index].y + points[index + 1].y) / 2;
-      ctx.quadraticCurveTo(points[index].x, points[index].y, midX, midY);
+    if (freehandStyle) {
+      // Character plans already contain authored corners and direction changes; preserve them.
+      for (let index = 1; index < points.length; index += 1) ctx.lineTo(points[index]!.x, points[index]!.y);
+    } else {
+      for (let index = 1; index < points.length - 1; index += 1) {
+        const midX = (points[index]!.x + points[index + 1]!.x) / 2;
+        const midY = (points[index]!.y + points[index + 1]!.y) / 2;
+        ctx.quadraticCurveTo(points[index]!.x, points[index]!.y, midX, midY);
+      }
+      const last = points[points.length - 1]!;
+      ctx.lineTo(last.x, last.y);
     }
-    const last = points[points.length - 1];
-    ctx.lineTo(last.x, last.y);
     ctx.stroke();
   }
 

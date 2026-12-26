@@ -1,11 +1,11 @@
 import { CanvasSystem } from "./canvas/index.js";
-import { CharacterController, CharacterVisual } from "./character/index.js";
+import { CharacterController, CharacterVisual, OFFLINE_PLAN_FIXTURES, validateCharacterDrawingPlan, type CharacterDrawingPlanIdentity } from "./character/index.js";
 import { GameFlow, PhaseStateMachine, createPhaseHandlers, getPhaseCopy } from "./game/index.js";
 import { EventRecorder, MemoryBuilder, MemorySelector } from "./memory/index.js";
 import type { ActionIntent, DrawingObject, PhaseId } from "./shared/contracts.js";
 import { CHARACTER_ACTIONS } from "./shared/contracts.js";
 import { AudioCuePlayer } from "./audio/index.js";
-import { HttpAiClient, type AnalyzeResult } from "./ai/index.js";
+import { DrawingPlanClient, HttpAiClient, type AnalyzeResult } from "./ai/index.js";
 import { AiDebugPanel } from "./debug/AiDebugPanel.js";
 
 function requireElement<T extends HTMLElement>(id: string, ctor: new () => T): T {
@@ -49,6 +49,8 @@ const recalledMemoryIds = new Set<string>();
 let sessionNumber = 1;
 let activeAnalyze: AbortController | null = null;
 let analyzeGeneration = 0;
+let activePlanToken = 0;
+let nextPlanRequest = 1;
 const aiDebug = new AiDebugPanel(() => ({ phase: gameFlow.getCurrentPhase() ?? "BOOT", drawings: canvasSystem?.getDrawings().map((drawing) => ({ drawing_id: drawing.drawing_id, revision: drawing.revision })) ?? [], events: eventRecorder.getEvents().map((event) => `${event.event_id} ${event.type}`) }));
 const aiStatus = document.createElement("p");
 aiStatus.className = "status";
@@ -56,6 +58,7 @@ aiStatus.setAttribute("aria-live", "polite");
 aiStatus.textContent = "AI 状态检查中……";
 status.insertAdjacentElement("afterend", aiStatus);
 let liveAiAvailable = false;
+const drawingPlanClient = new DrawingPlanClient({ timeoutMs: 35000 });
 const aiClient = new HttpAiClient({ onState: (state) => {
   liveAiAvailable = state.mode === "live" && !state.fallback;
   const modeLabel = state.mode === "demo" ? "演示模式" : "在线模式";
@@ -212,6 +215,7 @@ function scheduleCompanionship(): void {
 function renderPhase(phase: PhaseId): void {
   window.clearTimeout(quietTimer);
   analyzeGeneration += 1;
+  activePlanToken += 1;
   activeAnalyze?.abort();
   activeAnalyze = null;
   audioCuePlayer.play(phase === "ENDING" ? "ending" : "phase_enter");
@@ -290,24 +294,117 @@ function invitePlayerToDraw(): void {
   });
 }
 
+async function createCharacterDrawingFromMemory(memory: import("./shared/contracts.js").Memory, sourceDrawingId = memory.drawing_id, useOfflineFixture = true): Promise<void> {
+  const phase = gameFlow.getCurrentPhase();
+  if (!phase || !canvasSystem || canvasSystem.isDrawing() || characterController?.isBusy()) return;
+  const token = ++activePlanToken;
+  const canvasRevision = canvasSystem.getCanvasRevision();
+  const evidenceEventIds = sourceDrawingId === memory.drawing_id ? [...memory.evidence_event_ids] : [eventRecorder.getEvents().find((event) => event.type === "PLAYER_SUBMITTED_DRAWING" && event.drawing_id === sourceDrawingId)?.event_id ?? ""].filter(Boolean);
+  let createdDrawingId: string | null = null;
+  let createdStrokeCount = 0;
+  const identity: CharacterDrawingPlanIdentity = {
+    request_id: `drawing-plan-${nextPlanRequest++}`,
+    session_id: `run-${sessionNumber}`,
+    phase_id: phase,
+    canvas_revision: canvasRevision,
+    memory_id: memory.memory_id,
+  };
+  if (evidenceEventIds.length === 0) {
+    eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: phase, drawing_id: sourceDrawingId, payload: { reason: "missing_submitted_drawing_evidence" } });
+    status.textContent = "小家伙暂时没法确认这张画，先停了下来。";
+    return;
+  }
+  const responseMemory = { ...memory, drawing_id: sourceDrawingId, evidence_event_ids: evidenceEventIds.slice(-12) };
+  const responseIdentity: CharacterDrawingPlanIdentity = identity;
+  const drawingStrokes = canvasSystem.getAllStrokes().filter((stroke) => stroke.group_id === sourceDrawingId && stroke.owner === "player" && stroke.visibility === "visible");
+  const strokeSummary = drawingStrokes.length ? drawingStrokes.map((stroke) => `${stroke.owner}:${stroke.points.length}点(${stroke.points.slice(0, 12).map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(";")})`).join(" | ") : "A new player drawing was just submitted; invent a multi-part response that visibly relates to its image.";
+  const canvasImageBase64 = canvasSystem.exportPng(640).split(",")[1] ?? "";
+  let plan = OFFLINE_PLAN_FIXTURES.normal(responseIdentity, responseMemory);
+  try {
+    if (!useOfflineFixture || liveAiAvailable) {
+      plan = await drawingPlanClient.create({ request_id: identity.request_id, session_id: identity.session_id, phase_id: identity.phase_id, canvas_revision: identity.canvas_revision, memory_id: identity.memory_id, memory: responseMemory, canvasImageBase64, strokeSummary });
+    }
+  } catch (error) {
+    if (token !== activePlanToken || gameFlow.getCurrentPhase() !== phase || canvasSystem.isDrawing()) return;
+    eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: phase, drawing_id: memory.drawing_id, payload: { request_id: identity.request_id, reason: error instanceof Error ? error.message : "live_plan_failed", source: "live_drawing_plan" } });
+        status.textContent = `Live 绘画计划失败：${error instanceof Error ? error.message : "未知错误"}。检查后端连接后可重试。`;
+    setCharacterVisualState("observing");
+    return;
+  }
+  const validation = validateCharacterDrawingPlan(plan, responseIdentity, responseMemory);
+  if (!validation.ok) {
+    eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: phase, drawing_id: memory.drawing_id, payload: { request_id: identity.request_id, reason: validation.reason } });
+    status.textContent = "绘画计划未通过本地校验，小家伙先停下了。";
+    return;
+  }
+  plan = validation.plan;
+  const isCurrent = (): boolean => {
+    const currentDrawings = canvasSystem?.getDrawings() ?? [];
+    const currentEvidenceValid = evidenceEventIds.every((id) => eventRecorder.getEvents().some((event) => event.event_id === id && (event.type !== "PLAYER_SUBMITTED_DRAWING" || event.drawing_id === sourceDrawingId)));
+    const expectedRevision = identity.canvas_revision + createdStrokeCount;
+    return token === activePlanToken && gameFlow.getCurrentPhase() === phase && !canvasSystem?.isDrawing() && canvasSystem?.getCanvasRevision() === expectedRevision && currentDrawings.some((drawing) => drawing.drawing_id === sourceDrawingId && drawing.visibility === "visible") && (!createdDrawingId || currentDrawings.some((drawing) => drawing.drawing_id === createdDrawingId && drawing.visibility === "visible")) && currentEvidenceValid;
+  };
+  setCharacterVisualState("trying");
+  status.textContent = sourceDrawingId === memory.drawing_id ? "小家伙停下来回想刚才那段相处，准备留下一幅自己的画……" : "小家伙看着你的画，正在想怎么画出一个真正的回应……";
+  if (plan.performance.pause_ms > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, plan.performance.pause_ms));
+  if (!isCurrent()) return;
+  let drawingId: string | null = null;
+  for (const [index, stroke] of plan.strokes.entries()) {
+    if (!isCurrent()) break;
+    const points = stroke.points.map((point) => ({ ...point }));
+    if (drawingId) {
+      const completed = await canvasSystem.drawCharacterPlanOnDrawing(drawingId, points, stroke.style, stroke.width, isCurrent, (progress) => { status.textContent = `小家伙正慢慢画自己的回应（${Math.round(progress * 100)}%）……`; });
+      if (!completed) break;
+      createdStrokeCount += 1;
+    } else {
+      const result = await canvasSystem.drawCharacterPlanStroke(points, stroke.style, stroke.width, isCurrent, (progress) => { status.textContent = `小家伙正慢慢画自己的回应（${Math.round(progress * 100)}%）……`; });
+      if (!result) break;
+      drawingId = result.drawingId;
+      createdDrawingId = result.drawingId;
+      createdStrokeCount += 1;
+      if (!result.completed) break;
+    }
+    if (index < plan.strokes.length - 1) await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
+  }
+  if (!isCurrent() || !drawingId || !canvasSystem.getDrawing(drawingId)) return;
+  const evidenceStillValid = plan.evidence_event_ids.every((id) => eventRecorder.getEvents().some((event) => event.event_id === id)) && evidenceEventIds.every((id) => eventRecorder.getEvents().some((event) => event.event_id === id && (event.type !== "PLAYER_SUBMITTED_DRAWING" || event.drawing_id === sourceDrawingId)));
+  if (!evidenceStillValid) return;
+  const responseSource = !useOfflineFixture || liveAiAvailable ? "live_ai" : "offline_fixture";
+  eventRecorder.record({ type: "CHARACTER_USED_DRAWING", phase_id: phase, drawing_id: sourceDrawingId, payload: { memory_id: memory.memory_id, evidence_event_ids: [...plan.evidence_event_ids], plan_request_id: plan.request_id, source: responseSource } });
+  eventRecorder.record({ type: "CHARACTER_GAVE_DRAWING", phase_id: phase, drawing_id: drawingId, payload: { memory_id: memory.memory_id, response_to_drawing_id: sourceDrawingId, plan_request_id: plan.request_id } });
+  eventRecorder.record({ type: "CHARACTER_INVITED_PLAYER", phase_id: phase, drawing_id: drawingId, payload: { invitation: "keep_modify_or_leave", memory_id: memory.memory_id } });
+  status.textContent = "小家伙把刚画的回应轻轻留在纸上。你可以接受、移动、补画、撤销，也可以先放着。";
+  setCharacterVisualState("idle");
+  processNewEvents();
+}
+
+function respondToSubmittedDrawing(drawing: DrawingObject, phase: PhaseId): Promise<void> {
+  if (!canvasSystem || drawing.owner !== "player" || drawing.visibility !== "visible" || canvasSystem.isDrawing() || characterController?.isBusy()) return Promise.resolve();
+  const evidence = eventRecorder.getEvents().filter((event) => event.drawing_id === drawing.drawing_id && event.actor === "player");
+  const eventId = evidence.find((event) => event.type === "PLAYER_SUBMITTED_DRAWING")?.event_id ?? evidence[0]?.event_id;
+  if (!eventId) return Promise.resolve();
+  const memory: import("./shared/contracts.js").Memory = {
+    v: 1, memory_id: `m-live-${eventId}`, drawing_id: drawing.drawing_id, phase_origin: phase,
+    character_interpretation: "小家伙看见了你刚画下的图形。", character_action: "PLAYER_SUBMITTED_DRAWING",
+    player_response: "玩家刚刚提交了这张画。", outcome: "小家伙正在尝试画出与这张画有关的回应。",
+    evidence_event_ids: [eventId], candidate_for_recall: false, score: 0, recalled: false,
+  };
+  return createCharacterDrawingFromMemory(memory, drawing.drawing_id, false);
+}
+
 function recallMemory(): void {
   const drawings = canvasSystem?.getDrawings() ?? [];
   const memories = memoryBuilder.build(drawings, canvasSystem?.getAllStrokes() ?? [], eventRecorder.getEvents(), recalledMemoryIds);
   const memory = memorySelector.select(memories.filter((item) => !item.recalled), eventRecorder.getEvents());
   if (!memory) {
+    status.textContent = "这次还没有一段可回想的共同经历。你可以继续画，和小家伙再相处一会儿。";
     eventRecorder.record({ type: "CHARACTER_INVITED_PLAYER", phase_id: "CHARACTER_RECALL", payload: { invitation: "sit_together" } });
     sitTogether();
     canvasSystem?.refreshFacts();
     return;
   }
   recalledMemoryIds.add(memory.memory_id);
-  status.textContent = `小家伙想起 ${memory.drawing_id}：${memory.outcome}`;
-  setCharacterVisualState("observing");
-  const intent: ActionIntent = { action: "LOOK_AT_DRAWING", target_drawing_id: memory.drawing_id, target_point: { x: 0.5, y: 0.5 }, duration_ms: 900, emotion: "curious", interruptible: true };
-  characterController?.act(intent);
-  eventRecorder.record({ type: "CHARACTER_USED_DRAWING", phase_id: "CHARACTER_RECALL", drawing_id: memory.drawing_id, payload: { memory_id: memory.memory_id } });
-  processNewEvents();
-  canvasSystem?.refreshFacts();
+  void createCharacterDrawingFromMemory(memory);
 }
 
 canvasSystem = new CanvasSystem({
@@ -318,11 +415,13 @@ canvasSystem = new CanvasSystem({
     gameFlow.setInteractionState({ playerDrawing: true, characterBusy: characterController?.isBusy() ?? false });
     window.clearTimeout(quietTimer);
     analyzeGeneration += 1;
+    activePlanToken += 1;
     activeAnalyze?.abort();
     activeAnalyze = null;
-    audioCuePlayer.play("paper_touch");
     const interrupted = characterController?.isBusy() ?? false;
+    canvasSystem?.cancelCharacterDrawing();
     characterController?.interrupt();
+    audioCuePlayer.play("paper_touch");
     if (interrupted) { status.textContent = "小家伙停下动作，让出纸面。"; setCharacterVisualState("interrupted"); }
   },
   onPlayerFinishedDrawing: (drawing) => {
@@ -334,7 +433,8 @@ canvasSystem = new CanvasSystem({
     const last = events[events.length - 1];
     if (last?.type === "PLAYER_SUBMITTED_DRAWING" && ["IDENTITY", "GIFT_MISUNDERSTANDING", "CO_CREATION", "FREE_PAUSE"].includes(phase)) {
       window.clearTimeout(quietTimer);
-      if (liveAiAvailable) analyzeDrawing(drawing);
+      analyzeDrawing(drawing);
+      if (liveAiAvailable) void respondToSubmittedDrawing(drawing, phase);
       else actOnDrawing(drawing, phase);
     } else if (!characterController?.isBusy()) {
       if (phase === "IDENTITY" && events.some(e => e.phase_id === phase && e.type === "CHARACTER_ACTION_RESOLVED" && e.payload.action === "INVITE_PLAYER" && e.payload.result === "completed")) scheduleCompanionship();

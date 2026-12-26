@@ -54,6 +54,7 @@ func New(config Config, frontend ...fs.FS) *Server {
 	server.mux.HandleFunc("GET /api/health", server.handleHealth)
 	server.mux.HandleFunc("POST /api/mode", server.handleMode)
 	server.mux.HandleFunc("POST /api/analyze", server.handleAnalyze)
+	server.mux.HandleFunc("POST /api/character-drawing-plan", server.handleDrawingPlan)
 	if len(frontend) > 0 && frontend[0] != nil {
 		server.mux.Handle("GET /", StaticHandler(frontend[0]))
 	}
