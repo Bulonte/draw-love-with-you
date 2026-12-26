@@ -125,22 +125,60 @@ Windows 启动程序 (Go)
 
 ## 快速开始
 
-> 当前交付范围是 Go 本地 API 与静态资源托管骨架。`web/` 尚无 Vite 工程，仓库中的 HTML 是明确标注的占位页，不是可玩的 Demo。真实模型也未接入。
+项目包含可构建的 Vite 前端、Go 本地 API 和 OpenAI 兼容的多模态代理。游戏流程由本地状态机控制；Live AI 只返回画作候选和白名单动作建议，服务端与前端都会校验响应身份和字段，失败时回退到本地动作。
 
 ### 环境要求
 
-- Node.js（LTS，版本见 `.nvmrc`，脚手架生成后）
-- Go（版本见 `.go-version`，脚手架生成后）
+- Node.js 20 或更新版本
+- Go（版本见 `go.mod`）
 - Windows 10/11（首版）
 
-### Go API 本地运行
+### 配置 Live AI
+
+将 `.env.example` 复制为 `.env.local`，设置 `DRAW_LOVE_MODE=live`，并填写完整 Chat Completions 地址、模型名和本地 API Key。`.env.local` 已被 Git 忽略。DeepSeek `deepseek-flash` 的文本和图片请求已验证可用。
+
+### 本地开发
+
+先在项目根目录启动 Go API。Live 模式需要在启动 Go 前导入 `.env.local`：
+
+```powershell
+Get-Content .env.local | ForEach-Object {
+  if ($_ -match '^\\s*([^#=\\s]+)\\s*=\\s*(.*)$') {
+    [Environment]::SetEnvironmentVariable($matches[1], $matches[2].Trim().Trim('"').Trim("'"), 'Process')
+  }
+}
+go run ./cmd/launcher
+```
+
+Go 会打印一个本地地址，例如 `http://127.0.0.1:57417`。另开终端启动 Vite；把 API 地址端口传给 `DRAW_LOVE_API_TARGET`（若 Go 打印的端口不是示例值）：
+
+```powershell
+cd web
+npm ci
+$env:DRAW_LOVE_API_TARGET = 'http://127.0.0.1:57417'
+npm run dev
+```
+
+浏览器打开 Vite 输出的地址。`/api/*` 会转发到 Go 服务。
+
+### 构建与测试
+
+```powershell
+cd web
+npm run build
+npm test
+cd ..
+go test ./...
+```
+
+### Go API 本地运行（Demo）
 
 ```powershell
 cd draw-love-with-you
 go run ./cmd/launcher
 ```
 
-默认监听 `127.0.0.1` 的动态端口，Go 会在日志中显示地址。由于默认嵌入资源是占位页，启动器不会自动打开浏览器，API 仍可用：`GET /api/health`、`POST /api/mode`、`POST /api/analyze`。Go 当前默认 `demo`，但这只是接口的确定性演示响应，不代表已有可玩的前端 Demo。仓库尚无 `package.json`、Vite 配置或 `web/dist`，因此目前没有可运行的 `npm run dev` 步骤。
+Go 默认使用确定性 Demo 响应。可用接口为 `GET /api/health`、`POST /api/mode`、`POST /api/analyze`。
 
 ### 打包为单文件 EXE
 

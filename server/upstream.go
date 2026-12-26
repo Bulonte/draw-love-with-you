@@ -10,7 +10,6 @@ import (
 	"log"
 	"net/http"
 	"net/url"
-	"os"
 	"strings"
 	"time"
 )
@@ -117,10 +116,6 @@ func (upstream *jsonUpstreamClient) Analyze(ctx context.Context, request analyze
 		snippet, _ := io.ReadAll(io.LimitReader(httpResponse.Body, 4096))
 		sanitized := strings.ReplaceAll(string(snippet), upstream.config.APIKey, "[REDACTED]")
 		log.Printf("upstream rejected request: status=%d body=%s", httpResponse.StatusCode, sanitized)
-		if file, openErr := os.OpenFile("logs/upstream-errors.log", os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600); openErr == nil {
-			_, _ = fmt.Fprintf(file, "upstream rejected request: status=%d body=%s\n", httpResponse.StatusCode, sanitized)
-			_ = file.Close()
-		}
 		return analyzeResponse{}, fmt.Errorf("upstream status %d", httpResponse.StatusCode)
 	}
 	raw, err := io.ReadAll(io.LimitReader(httpResponse.Body, maxUpstreamBodyBytes+1))
@@ -173,7 +168,7 @@ func chatCompletionRequest(request analyzeRequest, model string) map[string]any 
 	return map[string]any{
 		"model": model, "temperature": 0.2, "response_format": map[string]string{"type": "json_object"},
 		"messages": []any{
-			map[string]string{"role": "system", "content": "You observe a child's drawing and suggest one gentle character action. Never decide whether a game phase is complete or request a phase transition. Return one JSON object with exactly the same keys and value types as the supplied response contract; do not add keys or omit keys. Copy request_id, phase_id, drawing_id, revision, mode, target_drawing_id, and fallback exactly from the contract. Keep drawing_candidates and possible_intents as arrays, and memory_link_id as null or a string. Choose suggested_action only from allowed_actions. target_point coordinates are normalized 0..1. Keep duration_ms in 200..5000; emotion one of curious,happy,hesitant,sad,neutral; uncertainty one of low,medium,high. Drawing candidate labels must be brief, tentative and non-identifying."},
+			map[string]string{"role": "system", "content": "You observe a child's drawing and suggest one gentle character action. Never decide whether a game phase is complete or request a phase transition. Return one JSON object with exactly the same keys and value types as the supplied response contract; do not add keys or omit keys. Copy request_id, phase_id, drawing_id, revision, mode, target_drawing_id, and fallback exactly from the contract. Keep drawing_candidates as an array of objects, each with exactly label (string) and confidence (number from 0 to 1); keep possible_intents as an array of strings, and memory_link_id as null or a string. Choose suggested_action only from allowed_actions. target_point coordinates are normalized 0..1. Keep duration_ms in 200..5000; emotion one of curious,happy,hesitant,sad,neutral; uncertainty one of low,medium,high. Drawing candidate labels must be brief, tentative and non-identifying."},
 			map[string]any{"role": "user", "content": []any{
 				map[string]string{"type": "text", "text": fmt.Sprintf("Request contract: %s\nContext: %s\nAllowed actions: %s", mustJSON(contract), mustJSON(request.Context), mustJSON(request.AllowedActions))},
 				map[string]any{"type": "image_url", "image_url": map[string]string{"url": dataURL}},
