@@ -97,11 +97,22 @@ export class CanvasSystem {
     return true;
   }
 
-  public exportPng(): string {
+  public exportPng(maxDimension = Infinity): string {
+    const source = this.options.canvas;
     this.renderer.render(this.store.getVisibleStrokes(), this.store.getDrawings(), null);
-    const dataUrl = this.options.canvas.toDataURL("image/png");
-    this.render();
-    return dataUrl;
+    try {
+      const scale = maxDimension / Math.max(source.width, source.height);
+      if (scale >= 1) return source.toDataURL("image/png");
+      const output = document.createElement("canvas");
+      output.width = Math.max(1, Math.round(source.width * scale));
+      output.height = Math.max(1, Math.round(source.height * scale));
+      const context = output.getContext("2d");
+      if (!context) throw new Error("canvas 2d context is unavailable");
+      context.drawImage(source, 0, 0, output.width, output.height);
+      return output.toDataURL("image/png");
+    } finally {
+      this.render();
+    }
   }
 
   public exportJsonl(): string {

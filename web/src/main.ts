@@ -115,7 +115,8 @@ function analyzeDrawing(drawing: DrawingObject): void {
   const generation = ++analyzeGeneration;
   const controller = new AbortController();
   activeAnalyze = controller;
-  const dataUrl = canvasSystem.exportPng();
+  // Match maxAnalyzeImageDimension in server/analyze.go, including on high-DPI displays.
+  const dataUrl = canvasSystem.exportPng(1024);
   const imageBase64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
   const phase = gameFlow.getCurrentPhase();
   if (!phase) return;

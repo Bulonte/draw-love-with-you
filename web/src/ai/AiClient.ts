@@ -47,7 +47,7 @@ export class HttpAiClient implements AiClient {
 
   public constructor(options: { timeoutMs?: number; fetcher?: typeof fetch; onState?: (state: { mode: AiMode; fallback: boolean; message?: string }) => void; onTrace?: (trace: AnalyzeTrace) => void } = {}) {
     this.timeoutMs = options.timeoutMs ?? 8000;
-    this.fetcher = options.fetcher ?? fetch;
+    this.fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis);
     this.onState = options.onState ?? (() => undefined);
     this.onTrace = options.onTrace ?? (() => undefined);
   }

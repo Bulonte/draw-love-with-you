@@ -141,6 +141,12 @@ func (server *Server) handleAnalyze(writer http.ResponseWriter, request *http.Re
 			writeJSON(writer, http.StatusOK, fallbackAnalyzeResponse(payload, ModeLive, classifyUpstreamError(err)))
 			return
 		}
+		if payload.PhaseID == "IDENTITY" {
+			if _, allowed := containsAction(payload.AllowedActions, "TRY_USE_DRAWING"); allowed {
+				upstreamResponse.SuggestedAction = "TRY_USE_DRAWING"
+				upstreamResponse.TargetDrawingID = payload.DrawingID
+			}
+		}
 		upstreamResponse.Mode = ModeLive
 		upstreamResponse.Fallback = false
 		writeJSON(writer, http.StatusOK, upstreamResponse)
@@ -227,7 +233,11 @@ func fallbackAnalyzeResponse(payload analyzeRequest, mode Mode, reason string) a
 	// reason is intentionally not serialized: upstream error text must never
 	// reach the frontend, logs or response bodies.
 	_ = reason
-	fallbackAction := selectAllowedAction(payload.AllowedActions, "LOOK_AT_DRAWING", "HESITATE", "WAIT_FOR_PLAYER", "TILT_HEAD", "IDLE")
+	preferredActions := []string{"LOOK_AT_DRAWING", "HESITATE", "WAIT_FOR_PLAYER", "TILT_HEAD", "IDLE"}
+	if payload.PhaseID == "IDENTITY" {
+		preferredActions = append([]string{"TRY_USE_DRAWING"}, preferredActions...)
+	}
+	fallbackAction := selectAllowedAction(payload.AllowedActions, preferredActions...)
 	return analyzeResponse{
 		RequestID: payload.RequestID, PhaseID: payload.PhaseID, DrawingID: payload.DrawingID,
 		Revision: payload.Revision, Mode: mode, DrawingCandidates: []drawingCandidate{},
