@@ -69,6 +69,7 @@ func LoadConfig() (Config, error) {
 		Endpoint:     strings.TrimSpace(os.Getenv("DRAW_LOVE_UPSTREAM_ENDPOINT")),
 		APIKey:       strings.TrimSpace(os.Getenv("DRAW_LOVE_UPSTREAM_API_KEY")),
 		APIKeyHeader: strings.TrimSpace(os.Getenv("DRAW_LOVE_UPSTREAM_API_KEY_HEADER")),
+		Model:        strings.TrimSpace(os.Getenv("DRAW_LOVE_UPSTREAM_MODEL")),
 	}
 	if err := config.Upstream.Validate(); err != nil {
 		return Config{}, err

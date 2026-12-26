@@ -1,7 +1,7 @@
 import type { DrawingObject, GameEvent, Memory, Stroke } from "../shared/contracts.js";
 
 const CHARACTER_ACTIVITY_TYPES = new Set(["CHARACTER_USED_DRAWING", "CHARACTER_TRIED_DRAWING", "CHARACTER_SAVED_DRAWING", "CHARACTER_GAVE_DRAWING"]);
-const PLAYER_RESPONSE_TYPES = new Set(["PLAYER_ACCEPTED_CHARACTER_DRAWING", "PLAYER_CORRECTED_INTERPRETATION", "PLAYER_MOVED_DRAWING", "PLAYER_SCALED_DRAWING", "PLAYER_ADDED_STROKE"]);
+const PLAYER_RESPONSE_TYPES = new Set(["PLAYER_ACCEPTED_CHARACTER_DRAWING", "PLAYER_MOVED_DRAWING", "PLAYER_SCALED_DRAWING", "PLAYER_ADDED_STROKE"]);
 
 function relatedEvents(drawing: DrawingObject, events: readonly GameEvent[]): GameEvent[] {
   return events.filter((event) => event.drawing_id === drawing.drawing_id);
@@ -16,7 +16,7 @@ function scoreMemory(drawing: DrawingObject, strokes: readonly Stroke[], related
   let score = related.some((event) => ["CHARACTER_USED_DRAWING", "CHARACTER_SAVED_DRAWING", "CHARACTER_GAVE_DRAWING"].includes(event.type)) ? 3 : 0;
   const characterIndex = related.findIndex((event) => CHARACTER_ACTIVITY_TYPES.has(event.type));
   const laterPlayerEvents = related.filter((event, index) => index > characterIndex && event.actor === "player");
-  if (laterPlayerEvents.some((event) => event.type === "PLAYER_ACCEPTED_CHARACTER_DRAWING" || event.type === "PLAYER_CORRECTED_INTERPRETATION")) score += 3;
+  if (laterPlayerEvents.some((event) => event.type === "PLAYER_ACCEPTED_CHARACTER_DRAWING")) score += 3;
   if (hasBothOwners(drawing, strokes) && laterPlayerEvents.some((event) => event.type === "PLAYER_ADDED_STROKE")) score += 2;
   if (laterPlayerEvents.some((event) => ["PLAYER_MOVED_DRAWING", "PLAYER_SCALED_DRAWING", "PLAYER_ADDED_STROKE"].includes(event.type))) score += 2;
   if (related.some((event) => event.type === "PLAYER_MOVED_DRAWING" && drawing.owner === "character")) score += 1;

@@ -1,11 +1,7 @@
 import type { GameEvent, PhaseId } from "../shared/contracts.js";
 import type { PhaseComplete, PhaseHandler } from "./PhaseStateMachine.js";
 
-export interface PhaseCopy {
-  title: string;
-  prompt: string;
-  playerCanStaySilent: boolean;
-}
+export interface PhaseCopy { title: string; prompt: string; playerCanStaySilent: boolean; }
 
 const PHASE_COPY: Record<PhaseId, PhaseCopy> = {
   BOOT: { title: "一张纸", prompt: "这里有一张纸。你可以先看看，也可以画下第一笔。", playerCanStaySilent: true },
@@ -23,32 +19,46 @@ const PHASE_COPY: Record<PhaseId, PhaseCopy> = {
 
 export function getPhaseCopy(phase: PhaseId): PhaseCopy { return PHASE_COPY[phase]; }
 
-/** An explicit continue choice completes a phase; elapsed time alone never advances the story. */
+/** Local phase rules. It never uses AI output and never changes the phase itself. */
 export class TimedPhaseHandler implements PhaseHandler {
+  private entered = false;
   private explicitReason: string | null = null;
+  private submitted = false;
+  private resolved = false;
+  private invited = false;
 
   public constructor(private readonly phase: PhaseId) {}
-
-  public enter(): void { this.explicitReason = null; }
+  public enter(): void { this.entered = true; this.explicitReason = null; this.submitted = false; this.resolved = false; this.invited = false; }
   public update(_deltaTimeMs: number): void {}
 
   public handleEvent(event: GameEvent): PhaseComplete | null {
-    if (event.phase_id !== this.phase) return null;
-    if (event.type === "PLAYER_SUBMITTED_DRAWING" && (this.phase === "IDENTITY" || this.phase === "GIFT_MISUNDERSTANDING" || this.phase === "CO_CREATION")) {
-      return { reason: "drawing_submitted" };
-    }
-    if (event.type === "PHASE_COMPLETED" && this.phase === "ENDING") return { reason: "ending_completed" };
+    if (!this.entered || event.phase_id !== this.phase) return null;
+    if (event.type === "PLAYER_SUBMITTED_DRAWING" || event.type === "PLAYER_ADDED_STROKE") this.submitted = true;
+    if (event.type === "CHARACTER_INVITED_PLAYER" && this.phase === "FREE_PAUSE") this.explicitReason = "player_chose_continue";
+    if (event.type === "CHARACTER_INVITED_PLAYER") this.invited = true;
+    if (event.type === "CHARACTER_ACTION_RESOLVED" && event.payload.result === "completed") this.resolved = true;
+    if (event.type === "PLAYER_ENDED_SESSION" && this.phase === "ENDING") this.explicitReason = "player_ended_session";
+    if (this.phase === "BOOT" && event.type === "PHASE_ENTERED") return { reason: "boot_ready" };
+    if (this.phase === "MEET" && event.type === "CHARACTER_ACTION_RESOLVED" && this.resolved) return { reason: "meet_action_completed" };
+    if (this.phase === "CHARACTER_HABIT" && event.type === "CHARACTER_ACTION_RESOLVED" && this.resolved) return { reason: "habit_action_completed" };
+    if (this.phase === "IDENTITY" && this.submitted && this.resolved) return { reason: "identity_response_completed" };
+    if (this.phase === "GIFT_MISUNDERSTANDING" && this.submitted && this.resolved) return { reason: "gift_response_completed" };
+    if (this.phase === "PLAYER_MOMENT" && this.resolved) return { reason: "player_moment_response_completed" };
+    if (this.phase === "CO_CREATION" && this.invited && this.submitted && this.resolved) return { reason: "co_creation_round_completed" };
+    if (this.phase === "CHARACTER_RECALL" && this.resolved) return { reason: "recall_action_completed" };
     return null;
   }
 
-  public requestCompletion(reason: string): void { this.explicitReason = reason; }
+  public requestCompletion(reason: string): void {
+    if (this.phase === "ENDING" || (this.phase === "FREE_PAUSE" && reason === "player_chose_continue")) this.explicitReason = reason;
+  }
   public consumeCompletion(): PhaseComplete | null {
     if (!this.explicitReason) return null;
     const completion = { reason: this.explicitReason };
     this.explicitReason = null;
     return completion;
   }
-  public exit(): void { this.explicitReason = null; }
+  public exit(): void { this.entered = false; this.explicitReason = null; }
 }
 
 export function createPhaseHandlers(): Partial<Record<PhaseId, PhaseHandler>> {

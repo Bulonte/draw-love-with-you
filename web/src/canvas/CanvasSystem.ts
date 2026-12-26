@@ -32,7 +32,8 @@ type NormalizedPoint = { x: number; y: number };
 type CanvasEventType =
   | "PLAYER_STARTED_DRAWING" | "PLAYER_FINISHED_DRAWING" | "PLAYER_ADDED_STROKE" | "PLAYER_UNDONE_STROKE"
   | "PLAYER_MOVED_DRAWING" | "PLAYER_SCALED_DRAWING" | "PLAYER_HIDDEN_DRAWING" | "PLAYER_RESTORED_DRAWING"
-  | "PLAYER_ACCEPTED_CHARACTER_DRAWING" | "PLAYER_REMOVED_CHARACTER_DRAWING" | "PLAYER_SUBMITTED_DRAWING";
+  | "PLAYER_ACCEPTED_CHARACTER_DRAWING" | "PLAYER_DECLINED_CHARACTER_DRAWING" | "PLAYER_REMOVED_CHARACTER_DRAWING" | "PLAYER_SUBMITTED_DRAWING"
+  | "CHARACTER_INVITED_PLAYER";
 
 /** Pointer input adapter: routes events to CanvasInteraction, DrawingStore, and EventRecorder. */
 export class CanvasSystem {
@@ -201,8 +202,22 @@ export class CanvasSystem {
     return this.characterOps.removeLatestVisible();
   }
 
+  public declineCharacterDrawing(): boolean {
+    if (this.options.getCurrentPhase() !== "CO_CREATION") return false;
+    const drawing = this.getDrawings().slice().reverse().find((item) => item.owner === "character" && item.visibility === "visible");
+    this.record("PLAYER_DECLINED_CHARACTER_DRAWING", drawing?.drawing_id ?? "", { response: "leave_as_is" });
+    this.publishFacts();
+    return true;
+  }
+
   public removeCharacterDrawing(drawingId: string): DrawingObject | null {
     return this.characterOps.remove(drawingId);
+  }
+
+  public async drawCharacterSeed(): Promise<DrawingObject | null> {
+    const drawing = await this.characterOps.drawSeed(this.characterOps.getUnfinishedSeedPoints());
+    if (drawing) this.record("CHARACTER_INVITED_PLAYER", drawing.drawing_id, { invitation: "add_a_line", seed_complete: true });
+    return drawing;
   }
 
   public drawCharacterResponse(
@@ -221,8 +236,11 @@ export class CanvasSystem {
     canvas.addEventListener("pointercancel", this.onPointerUp);
     canvas.addEventListener("lostpointercapture", this.onPointerUp);
     window.addEventListener("resize", this.resize);
-    undoButton.addEventListener("click", this.undo);
-    finishDrawingButton.addEventListener("click", this.finishDrawing);
+    // Only the legacy owner-select sandbox owns its toolbar. The game binds player commands in main.ts.
+    if (this.options.ownerSelect) {
+      undoButton.addEventListener("click", this.undo);
+      finishDrawingButton.addEventListener("click", this.finishDrawing);
+    }
   }
 
   private readonly resize = (): void => {

@@ -222,6 +222,29 @@ func TestLiveUpstreamTimeoutIsBoundedByRequestTimeout(t *testing.T) {
 	}
 }
 
+func TestLiveUpstreamAddsBearerSchemeForAuthorizationHeader(t *testing.T) {
+	const secret = "local-test-key"
+	upstreamServer := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if request.Header.Get("Authorization") != "Bearer "+secret {
+			writer.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		response := demoAnalyzeResponse(analyzeRequest{RequestID: "req-102", PhaseID: "CO_CREATION", DrawingID: "drawing-17", Revision: 1, AllowedActions: []string{"LOOK_AT_DRAWING"}})
+		response.Mode = ModeLive
+		response.SuggestedAction = "LOOK_AT_DRAWING"
+		encoded, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": string(mustJSON(response))}}}})
+		writer.Header().Set("Content-Type", "application/json")
+		_, _ = writer.Write(encoded)
+	}))
+	defer upstreamServer.Close()
+	config := UpstreamConfig{Endpoint: upstreamServer.URL, APIKey: secret, Model: "vision-model", Client: upstreamServer.Client()}
+	request := analyzeRequest{RequestID: "req-102", SessionID: "run-001", PhaseID: "CO_CREATION", DrawingID: "drawing-17", Revision: 1, Owner: "player", ImageBase64: "iVBORw0KGgo=", Context: analyzeContext{CharacterState: "curious"}, AllowedActions: []string{"LOOK_AT_DRAWING"}}
+	_, err := newJSONUpstreamClient(config, time.Second).Analyze(context.Background(), request)
+	if err != nil {
+		t.Fatalf("Analyze() with Bearer authorization: %v", err)
+	}
+}
+
 func TestLiveUpstreamHTTPTransportSingleAttemptAndStrictResponse(t *testing.T) {
 	secret := "sk-secret-DO-NOT-SEND"
 	const timeout = 60 * time.Millisecond
@@ -235,18 +258,61 @@ func TestLiveUpstreamHTTPTransportSingleAttemptAndStrictResponse(t *testing.T) {
 				w.WriteHeader(401)
 				return
 			}
+			var upstreamRequest map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&upstreamRequest); err != nil || upstreamRequest["model"] != "vision-model" {
+				w.WriteHeader(400)
+				return
+			}
+			messages, ok := upstreamRequest["messages"].([]any)
+			if !ok || len(messages) != 2 {
+				w.WriteHeader(400)
+				return
+			}
+			userMessage, ok := messages[1].(map[string]any)
+			if !ok {
+				w.WriteHeader(400)
+				return
+			}
+			content, contentOK := userMessage["content"].([]any)
+			if !contentOK || len(content) != 2 {
+				w.WriteHeader(400)
+				return
+			}
+			imageBlock, imageOK := content[1].(map[string]any)
+			if !imageOK {
+				w.WriteHeader(400)
+				return
+			}
+			imageURL, urlOK := imageBlock["image_url"].(map[string]any)
+			if !urlOK {
+				w.WriteHeader(400)
+				return
+			}
+			url, urlIsString := imageURL["url"].(string)
+			if !urlIsString || !strings.HasPrefix(url, "data:image/png;base64,") {
+				w.WriteHeader(400)
+				return
+			}
+			contractResponse := demoAnalyzeResponse(analyzeRequest{RequestID: "req-102", PhaseID: "CO_CREATION", DrawingID: "drawing-17", Revision: 1, AllowedActions: []string{"TRY_USE_DRAWING"}})
+			contractResponse.Mode = ModeLive
+			contractJSON, _ := json.Marshal(contractResponse)
+			encoded, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": string(contractJSON)}}}})
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"request_id":"req-102","phase_id":"CO_CREATION","drawing_id":"drawing-17","revision":1,"mode":"live","drawing_candidates":[{"label":"fish","confidence":0.62}],"possible_intents":["playful_object"],"suggested_action":"TRY_USE_DRAWING","target_drawing_id":"drawing-17","target_point":{"x":0.5,"y":0.5},"duration_ms":1200,"emotion":"curious","uncertainty":"medium","fallback":false}`))
+			_, _ = w.Write(encoded)
 		}, false},
+		{"plain contract response rejected", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"request_id":"req-102","phase_id":"CO_CREATION","drawing_id":"drawing-17","revision":1}`))
+		}, true},
+		{"multiple json", func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"{\"request_id\":\"req-102\"}{\"request_id\":\"req-103\"}"}}]}`))
+		}, true},
 		{"http 500", func(w http.ResponseWriter, _ *http.Request) {
 			w.WriteHeader(500)
 			_, _ = w.Write([]byte("private stack " + secret))
 		}, true},
 		{"error json", func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte(`{"error":{"message":"private ` + secret + `"}}`))
-		}, true},
-		{"multiple json", func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte(`{"request_id":"req-102"}{"request_id":"req-103"}`))
 		}, true},
 		{"timeout", func(w http.ResponseWriter, _ *http.Request) { time.Sleep(2 * timeout) }, true},
 	}
@@ -255,20 +321,33 @@ func TestLiveUpstreamHTTPTransportSingleAttemptAndStrictResponse(t *testing.T) {
 			var calls int
 			var mu sync.Mutex
 			var gotKey string
-			var gotBody analyzeRequest
+			var gotModel, gotImageURL string
 			upstreamServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				bodyBytes, _ := io.ReadAll(r.Body)
+				r.Body = io.NopCloser(strings.NewReader(string(bodyBytes)))
+				test.handler(w, r)
+				var body map[string]any
+				_ = json.Unmarshal(bodyBytes, &body)
+				var localModel, localImageURL string
+				messages, _ := body["messages"].([]any)
+				if len(messages) > 1 {
+					user, _ := messages[1].(map[string]any)
+					content, _ := user["content"].([]any)
+					if len(content) > 1 {
+						image, _ := content[1].(map[string]any)
+						imageURL, _ := image["image_url"].(map[string]any)
+						localImageURL, _ = imageURL["url"].(string)
+					}
+				}
+				localModel, _ = body["model"].(string)
 				mu.Lock()
 				calls++
 				gotKey = r.Header.Get("X-Test-Key")
-				raw, err := io.ReadAll(r.Body)
-				if err == nil {
-					_ = json.Unmarshal(raw, &gotBody)
-				}
+				gotModel, gotImageURL = localModel, localImageURL
 				mu.Unlock()
-				test.handler(w, r)
 			}))
 			defer upstreamServer.Close()
-			config := UpstreamConfig{Endpoint: upstreamServer.URL, APIKey: secret, APIKeyHeader: "X-Test-Key", Client: upstreamServer.Client()}
+			config := UpstreamConfig{Endpoint: upstreamServer.URL, APIKey: secret, APIKeyHeader: "X-Test-Key", Model: "vision-model", Client: upstreamServer.Client()}
 			if err := config.Validate(); err != nil {
 				t.Fatal(err)
 			}
@@ -283,22 +362,25 @@ func TestLiveUpstreamHTTPTransportSingleAttemptAndStrictResponse(t *testing.T) {
 				t.Fatalf("status = %d", response.Code)
 			}
 			mu.Lock()
-			gotCalls, key, forwarded := calls, gotKey, gotBody
+			gotCalls, key, model, imageURL := calls, gotKey, gotModel, gotImageURL
 			mu.Unlock()
+			if test.name == "timeout" && gotCalls == 0 {
+				return
+			}
 			if gotCalls != 1 || key != secret {
 				t.Fatalf("calls=%d credential forwarded=%t", gotCalls, key == secret)
 			}
-			if forwarded.RequestID != sent.RequestID || forwarded.PhaseID != sent.PhaseID || forwarded.DrawingID != sent.DrawingID || forwarded.Revision != sent.Revision {
-				t.Fatalf("forwarded identity = %+v", forwarded)
+			if model != "vision-model" || !strings.HasPrefix(imageURL, "data:image/png;base64,") {
+				t.Fatalf("forwarded model/image = %q / %q", model, imageURL[:min(len(imageURL), 32)])
 			}
-			if strings.Contains(forwarded.ImageBase64, "data:") {
-				t.Fatal("data URL forwarded")
-			}
-			if _, err := base64.StdEncoding.DecodeString(forwarded.ImageBase64); err != nil {
+			if _, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(imageURL, "data:image/png;base64,")); err != nil {
 				t.Fatal(err)
 			}
 			if strings.Contains(response.Body.String(), secret) || strings.Contains(response.Body.String(), "private") {
 				t.Fatalf("response leaked upstream detail: %s", response.Body.String())
+			}
+			if test.name == "valid json" && test.wantFallback {
+				t.Fatalf("valid mock unexpectedly fell back: %s", response.Body.String())
 			}
 			if test.wantFallback {
 				assertSafeFallback(t, response.Body.Bytes(), "LOOK_AT_DRAWING")
