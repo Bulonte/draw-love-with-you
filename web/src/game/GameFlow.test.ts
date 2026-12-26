@@ -60,6 +60,47 @@ describe("GameFlow", () => {
     for (const exit of exits) expect(exit.payload.evidence_event_ids).not.toEqual([]);
   });
 
+  it("lets the player finish the ending while the character is busy", () => {
+    const { flow, emit, complete } = setup();
+    flow.start(); flow.update(0); complete("LOOK_AT_POINTER"); complete("INVITE_PLAYER");
+    emit("PLAYER_SUBMITTED_DRAWING", { revision: 1 }); complete("TRY_USE_DRAWING", 1);
+    emit("PLAYER_SUBMITTED_DRAWING", { revision: 1 }); complete("TRY_USE_DRAWING", 1);
+    complete("HESITATE"); emit("CHARACTER_INVITED_PLAYER"); emit("PLAYER_DECLINED_CHARACTER_DRAWING", { response: "leave_as_is" });
+    expect(flow.getCurrentPhase()).toBe("FREE_PAUSE");
+    emit("CHARACTER_INVITED_PLAYER", { response: "accepted" }); complete("SIT_WITH_PLAYER");
+    complete("LOOK_AT_DRAWING");
+    complete("SIT_WITH_PLAYER");
+    expect(flow.getCurrentPhase()).toBe("ENDING");
+    flow.setInteractionState({ playerDrawing: false, characterBusy: true });
+    emit("PLAYER_ENDED_SESSION", { reason: "explicit_end" });
+    expect(flow.getCurrentPhase()).toBe("ENDING");
+    flow.setInteractionState({ playerDrawing: false, characterBusy: false });
+    flow.update(0);
+    expect(flow.getCurrentPhase()).toBe("DONE");
+  });
+
+  it("keeps the gift phase open until the character responds to the submitted drawing", () => {
+    const { flow, emit, complete } = setup();
+    flow.start(); flow.update(0); complete("LOOK_AT_POINTER"); complete("INVITE_PLAYER");
+    emit("PLAYER_SUBMITTED_DRAWING", { revision: 1 }); complete("TRY_USE_DRAWING", 1);
+    expect(flow.getCurrentPhase()).toBe("GIFT_MISUNDERSTANDING");
+    emit("PLAYER_DECLINED_CHARACTER_DRAWING", { response: "leave_as_is" });
+    expect(flow.getCurrentPhase()).toBe("CHARACTER_HABIT");
+  });
+
+  it("waits for a character response after a player drawing in the gift phase", () => {
+    const { flow, emit, complete } = setup();
+    flow.start(); flow.update(0); complete("LOOK_AT_POINTER"); complete("INVITE_PLAYER");
+    emit("PLAYER_SUBMITTED_DRAWING", { revision: 1 }); complete("TRY_USE_DRAWING", 1);
+    expect(flow.getCurrentPhase()).toBe("GIFT_MISUNDERSTANDING");
+
+    emit("PLAYER_SUBMITTED_DRAWING", { revision: 2 });
+    complete("LOOK_AT_DRAWING", 2);
+    expect(flow.getCurrentPhase()).toBe("GIFT_MISUNDERSTANDING");
+    complete("TRY_USE_DRAWING", 2);
+    expect(flow.getCurrentPhase()).toBe("CHARACTER_HABIT");
+  });
+
   it("moves past co-creation when the player leaves the unfinished shape as-is", () => {
     const { flow, emit, complete } = setup();
     flow.start(); flow.update(0); complete("LOOK_AT_POINTER"); complete("INVITE_PLAYER");

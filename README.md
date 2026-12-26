@@ -1,6 +1,6 @@
 # 我爱你，怎么画？ — How Do I Draw "I Love You"?
 
-![Status](https://img.shields.io/badge/status-prototype%20in%20development-orange)
+![Status](https://img.shields.io/badge/status-demo%20ready-green)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Browser-blue)
 ![Stack](https://img.shields.io/badge/stack-TypeScript%20%2B%20Vite%20%2B%20Go-informational)
 ![Duration](https://img.shields.io/badge/playtime-5--7%20min-green)
@@ -12,6 +12,15 @@
 > **先让玩家和它经历一件值得记住的事，再让它用自己的方式，把那件事讲回来。**
 
 [English summary](#english-summary) · [快速开始](#快速开始) · [开发规范](#开发规范) · [路线图](#路线图)
+
+## 比赛评审材料
+
+- [项目说明与演示建议](docs/评审提交说明.md)
+- [生成式 AI 使用记录](docs/AI_USAGE.md)
+- [第三方素材登记](docs/THIRD_PARTY_ASSETS.md)
+- [Windows 可运行 Demo](artifacts/draw-love-with-you.exe)（从 GitHub 下载请查看仓库 Releases；提交压缩包内附 EXE）
+
+公开源码仓库：<https://github.com/Bulonte/draw-love-with-you/tree/end>
 
 ---
 

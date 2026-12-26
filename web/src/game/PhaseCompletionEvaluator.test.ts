@@ -50,6 +50,19 @@ describe("PhaseCompletionEvaluator", () => {
     expect(evaluator.evaluate(snapshot("FREE_PAUSE", [event("CHARACTER_INVITED_PLAYER", "FREE_PAUSE", { response: "accepted" }), event("CHARACTER_ACTION_RESOLVED", "FREE_PAUSE", { action: "SIT_WITH_PLAYER", result: "completed" })])).state).toBe("ready");
   });
 
+  it("waits for the character to stop before completing the ending", () => {
+    const value = snapshot("ENDING", [event("PLAYER_ENDED_SESSION", "ENDING", { reason: "explicit_end" })], { characterBusy: true });
+    expect(evaluator.evaluate(value).state).toBe("deferred");
+    expect(evaluator.evaluate({ ...value, characterBusy: false }).state).toBe("ready");
+  });
+
+  it("allows the player to leave the character's gift as-is", () => {
+    const value = snapshot("GIFT_MISUNDERSTANDING", [
+      event("PLAYER_DECLINED_CHARACTER_DRAWING", "GIFT_MISUNDERSTANDING", { response: "leave_as_is" }),
+    ]);
+    expect(evaluator.evaluate(value).state).toBe("ready");
+  });
+
   it("allows a clear co-creation decline without inventing a player drawing", () => {
     const value = snapshot("CO_CREATION", [
       event("CHARACTER_INVITED_PLAYER", "CO_CREATION"),

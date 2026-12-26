@@ -37,9 +37,10 @@ function evidenceFor(phase: PhaseId, events: readonly GameEvent[]): GameEvent[] 
   if (phase === "FREE_PAUSE" && latest?.type === "CHARACTER_INVITED_PLAYER") return company ? [latest, company] : [];
   const invitation = events.find(e => e.type === "CHARACTER_INVITED_PLAYER");
   if (phase === "CO_CREATION" && !invitation) return [];
-  if (latest?.type === "PLAYER_DECLINED_CHARACTER_DRAWING" && phase === "CO_CREATION") {
+  if (latest?.type === "PLAYER_DECLINED_CHARACTER_DRAWING" && ["GIFT_MISUNDERSTANDING", "CO_CREATION"].includes(phase)) {
     const invitationEvent = events.find(e => e.type === "CHARACTER_INVITED_PLAYER");
-    return invitationEvent ? [invitationEvent, latest, ...(company ? [company] : [])] : [latest];
+    if (phase === "CO_CREATION" && !invitationEvent) return [];
+    return [...(invitationEvent ? [invitationEvent] : []), latest];
   }
   if (latest?.type !== "PLAYER_SUBMITTED_DRAWING") {
     if (phase !== "IDENTITY" || !company) return [];

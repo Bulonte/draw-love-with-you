@@ -272,7 +272,7 @@ function updatePhaseStatus(phase: PhaseId): void {
   const canDecline = phase === "CO_CREATION" || (giftWindow && hasVisibleCharacterDrawing);
   phaseStatus.textContent = `${phase} · ${events.length} 件纸上记录`;
   advancePhaseButton.hidden = phase !== "ENDING";
-  advancePhaseButton.disabled = phase === "DONE" || busy;
+  advancePhaseButton.disabled = phase !== "ENDING" && (phase === "DONE" || busy);
   advancePhaseButton.textContent = "安静地结束体验";
   continueStoryButton.hidden = phase !== "FREE_PAUSE";
   continueStoryButton.disabled = phase !== "FREE_PAUSE" || busy;
@@ -1070,12 +1070,6 @@ canvasSystem = new CanvasSystem({
     window.clearTimeout(quietTimer);
     if (last?.type === "PLAYER_SUBMITTED_DRAWING" && ["IDENTITY", "GIFT_MISUNDERSTANDING", "CO_CREATION", "FREE_PAUSE"].includes(phase)) {
       analyzeDrawing(drawing);
-      if (phase === "GIFT_MISUNDERSTANDING") {
-        // The offer is still waiting for the player; keep performing the gift window and only react after the wait.
-        processNewEvents();
-        flushPendingReactions();
-        return;
-      }
       void performReaction(phase, drawing);
     } else {
       if (phase === "IDENTITY" && events.some(e => e.phase_id === phase && e.type === "CHARACTER_ACTION_RESOLVED" && e.payload.action === "INVITE_PLAYER" && e.payload.result === "completed")) scheduleCompanionship();
@@ -1161,8 +1155,14 @@ continueStoryButton.addEventListener("click", () => {
 });
 
 advancePhaseButton.addEventListener("click", () => {
-  if (canvasSystem?.isDrawing() || characterController?.isBusy()) return;
   if (gameFlow.getCurrentPhase() !== "ENDING") return;
+  if (canvasSystem?.isDrawing()) return;
+  if (characterController?.isBusy()) characterController.interrupt();
+  reactionActive = false;
+  reactionToken += 1;
+  activeReaction?.abort();
+  activeReaction = null;
+  processNewEvents();
   eventRecorder.record({ type: "PLAYER_ENDED_SESSION", phase_id: "ENDING", payload: { reason: "explicit_end" } });
   processNewEvents();
 });
