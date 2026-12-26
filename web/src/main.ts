@@ -55,30 +55,33 @@ aiStatus.className = "status";
 aiStatus.setAttribute("aria-live", "polite");
 aiStatus.textContent = "AI 状态检查中……";
 status.insertAdjacentElement("afterend", aiStatus);
+let liveAiAvailable = false;
 const aiClient = new HttpAiClient({ onState: (state) => {
+  const modeLabel = state.mode === "demo" ? "演示模式" : "在线模式";
   aiStatus.textContent = state.fallback
-    ? `${state.mode === "demo" ? "演示模式" : "在线模式"} · 本地降级动作${state.message ? `（${state.message}）` : ""}`
-    : `${state.mode === "demo" ? "演示模式" : "在线模式"} · 已连接`;
+    ? `${modeLabel} · 本地降级动作${state.message ? `（${state.message}）` : ""}`
+    : `${modeLabel} · 已连接`;
   aiDebug.updateMode(state.mode, state.fallback, state.message);
 }, onTrace: (trace) => aiDebug.recordTrace(trace) });
-const localDemo = true; // Keep online suggestions out of the local evidence path until T6.
-if (localDemo) aiStatus.textContent = "离线演示 · 本地回应";
-else void aiClient.getHealth().then((health) => {
-  aiStatus.textContent = `${health.mode === "demo" ? "演示模式" : "在线模式"} · ${health.ai_available ? "AI 可用" : "使用演示/本地动作"}`;
-  aiDebug.updateMode(health.mode, !health.ai_available);
+void aiClient.getHealth().then((health) => {
+  liveAiAvailable = health.mode === "live" && health.ai_available;
+  const label = health.mode === "demo" ? "演示模式" : "在线模式";
+  aiStatus.textContent = liveAiAvailable ? `${label} · AI 可用` : `${label} · 本地回应`;
+  aiDebug.updateMode(health.mode, !liveAiAvailable);
 }).catch(() => {
-  aiStatus.textContent = "服务未连接 · 需要时使用本地降级动作";
+  liveAiAvailable = false;
+  aiStatus.textContent = "服务未连接 · 使用本地回应";
   aiDebug.updateMode("demo", true, "服务未连接");
 });
 
-function consumeAnalyzeResult(result: AnalyzeResult, generation: number, requestPhase: PhaseId, requestRevision: number): void {
+function consumeAnalyzeResult(result: AnalyzeResult, generation: number, requestPhase: PhaseId, requestRevision: number, phaseInstance: number): void {
   const drawing = canvasSystem?.getDrawing(result.drawingId);
-  if (generation !== analyzeGeneration || result.phaseId !== requestPhase || result.revision !== requestRevision) {
+  if (generation !== analyzeGeneration || phaseStateMachine.getPhaseInstanceId() !== phaseInstance || result.phaseId !== requestPhase || result.revision !== requestRevision) {
     eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: gameFlow.getCurrentPhase() ?? "BOOT", drawing_id: result.drawingId, payload: { stale: true, request_id: result.requestId, revision: result.revision, reason: "request_generation_or_identity_changed" } });
     processNewEvents();
     return;
   }
-  if (!drawing || gameFlow.getCurrentPhase() !== result.phaseId || drawing.revision !== result.revision || canvasSystem?.isDrawing()) {
+  if (!drawing || gameFlow.getCurrentPhase() !== result.phaseId || drawing.revision !== result.revision || drawing.owner !== "player" || drawing.visibility !== "visible" || canvasSystem?.isDrawing() || characterController?.isBusy()) {
     eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: gameFlow.getCurrentPhase() ?? "BOOT", drawing_id: result.drawingId, payload: { stale: true, request_id: result.requestId, revision: result.revision } });
     processNewEvents();
     return;
@@ -87,7 +90,12 @@ function consumeAnalyzeResult(result: AnalyzeResult, generation: number, request
     status.textContent = "小家伙暂时没能开始回应，你可以继续画。";
     return;
   }
-  if (result.action) {
+  if (result.drawingCandidates.length > 0) {
+    const labels = result.drawingCandidates.slice(0, 2).map((candidate) => `「${candidate.label}」`).join("或");
+    status.textContent = result.uncertainty === "high"
+      ? `小家伙不太确定画的是什么，只觉得有点像${labels}，于是先安静地看看。`
+      : `小家伙觉得这张画有点像${labels}，正在想怎么回应。`;
+  } else if (result.action) {
     status.textContent = result.fallback ? "小家伙安静地看着这张画，等你继续。" : "小家伙正在观察这张画……";
     setCharacterVisualState("observing");
   } else {
@@ -111,17 +119,20 @@ function analyzeDrawing(drawing: DrawingObject): void {
   if (!phase) return;
   const requestPhase = phase;
   const requestRevision = drawing.revision;
+  const requestDrawingId = drawing.drawing_id;
+  const requestPhaseInstance = phaseStateMachine.getPhaseInstanceId();
   void aiClient.analyze({
     sessionId: `run-${sessionNumber}`, phaseId: requestPhase, drawingId: drawing.drawing_id, revision: requestRevision,
     owner: drawing.owner, imageBase64, characterState: "curious", recentEvents: eventRecorder.getEvents().slice(-20).map((event) => event.type),
     memories: memoryBuilder.build(canvasSystem.getDrawings(), canvasSystem.getAllStrokes(), eventRecorder.getEvents()).slice(0, 3).map((memory) => ({ memory_id: memory.memory_id, summary: `${memory.character_interpretation}; ${memory.character_action}; ${memory.outcome}`.slice(0, 500) })),
     allowedActions: [...CHARACTER_ACTIONS],
-  }, controller.signal).then((result) => consumeAnalyzeResult(result, generation, requestPhase, requestRevision)).catch((error: unknown) => {
+  }, controller.signal).then((result) => consumeAnalyzeResult(result, generation, requestPhase, requestRevision, requestPhaseInstance)).catch((error: unknown) => {
     if (error instanceof DOMException && error.name === "AbortError") return;
     const currentPhase = gameFlow.getCurrentPhase();
-    if (generation !== analyzeGeneration || !currentPhase || currentPhase !== requestPhase || drawing.revision !== requestRevision || canvasSystem?.isDrawing()) return;
+    const currentDrawing = canvasSystem?.getDrawing(requestDrawingId);
+    if (generation !== analyzeGeneration || phaseStateMachine.getPhaseInstanceId() !== requestPhaseInstance || !currentPhase || currentPhase !== requestPhase || !currentDrawing || currentDrawing.revision !== requestRevision || currentDrawing.owner !== "player" || currentDrawing.visibility !== "visible" || canvasSystem?.isDrawing() || characterController?.isBusy()) return;
     status.textContent = "分析暂不可用，你可以继续绘画。";
-    if (["IDENTITY", "GIFT_MISUNDERSTANDING", "CHARACTER_HABIT", "CO_CREATION", "PLAYER_MOMENT"].includes(currentPhase)) actOnDrawing(drawing, currentPhase);
+    if (["IDENTITY", "GIFT_MISUNDERSTANDING", "CHARACTER_HABIT", "CO_CREATION", "PLAYER_MOMENT"].includes(currentPhase)) actOnDrawing(currentDrawing, currentPhase);
     processNewEvents();
   }).finally(() => {
     if (generation === analyzeGeneration && activeAnalyze === controller) activeAnalyze = null;
@@ -243,6 +254,7 @@ function playLocalPhaseAction(phase: PhaseId): void {
 }
 
 function actOnDrawing(drawing: DrawingObject, phase: PhaseId): void {
+  if (phase !== "IDENTITY" && phase !== "GIFT_MISUNDERSTANDING" && phase !== "CO_CREATION" && phase !== "FREE_PAUSE") return;
   const action: ActionIntent = {
     action: "TRY_USE_DRAWING", target_drawing_id: drawing.drawing_id,
     target_point: { x: drawing.bounds.x + drawing.bounds.w / 2, y: drawing.bounds.y + drawing.bounds.h / 2 },
@@ -319,8 +331,8 @@ canvasSystem = new CanvasSystem({
     const last = events[events.length - 1];
     if (last?.type === "PLAYER_SUBMITTED_DRAWING" && ["IDENTITY", "GIFT_MISUNDERSTANDING", "CO_CREATION", "FREE_PAUSE"].includes(phase)) {
       window.clearTimeout(quietTimer);
-      if (localDemo) actOnDrawing(drawing, phase);
-      else analyzeDrawing(drawing);
+      if (liveAiAvailable && ["IDENTITY", "GIFT_MISUNDERSTANDING", "CO_CREATION", "FREE_PAUSE"].includes(phase)) analyzeDrawing(drawing);
+      else actOnDrawing(drawing, phase);
     } else if (!characterController?.isBusy()) {
       if (phase === "IDENTITY" && events.some(e => e.phase_id === phase && e.type === "CHARACTER_ACTION_RESOLVED" && e.payload.action === "INVITE_PLAYER" && e.payload.result === "completed")) scheduleCompanionship();
       else if (["MEET", "IDENTITY", "CHARACTER_HABIT", "PLAYER_MOMENT"].includes(phase)) playLocalPhaseAction(phase);

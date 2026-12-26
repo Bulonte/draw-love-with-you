@@ -19,6 +19,9 @@ export interface AnalyzeResult {
   drawingId: string;
   revision: number;
   action: ActionIntent | null;
+  drawingCandidates: readonly { label: string; confidence: number }[];
+  possibleIntents: readonly string[];
+  uncertainty: "low" | "medium" | "high";
   fallback: boolean;
 }
 

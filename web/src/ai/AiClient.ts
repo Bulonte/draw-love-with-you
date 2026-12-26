@@ -168,13 +168,13 @@ function validateInput(input: AnalyzeInput): void {
 
 function toResult(response: AnalyzeResponse): AnalyzeResult {
   const action: ActionIntent = { action: response.suggested_action as CharacterActionId, target_drawing_id: response.target_drawing_id, target_point: response.target_point, duration_ms: response.duration_ms, emotion: response.emotion as Emotion, interruptible: true };
-  return { requestId: response.request_id, phaseId: response.phase_id as PhaseId, drawingId: response.drawing_id, revision: response.revision, action, fallback: response.fallback };
+  return { requestId: response.request_id, phaseId: response.phase_id as PhaseId, drawingId: response.drawing_id, revision: response.revision, action, drawingCandidates: response.drawing_candidates, possibleIntents: response.possible_intents, uncertainty: response.uncertainty, fallback: response.fallback };
 }
 
 function localFallback(input: AnalyzeInput, requestId: string): AnalyzeResult {
   const preference: CharacterActionId[] = ["LOOK_AT_DRAWING", "HESITATE", "WAIT_FOR_PLAYER"];
   const action = preference.find((candidate) => input.allowedActions.includes(candidate)) ?? input.allowedActions[0] ?? "WAIT_FOR_PLAYER";
-  return { requestId, phaseId: input.phaseId, drawingId: input.drawingId, revision: input.revision, action: { action, target_drawing_id: input.drawingId, target_point: { x: 0.5, y: 0.5 }, duration_ms: 1200, emotion: "hesitant", interruptible: true }, fallback: true };
+  return { requestId, phaseId: input.phaseId, drawingId: input.drawingId, revision: input.revision, action: { action, target_drawing_id: input.drawingId, target_point: { x: 0.5, y: 0.5 }, duration_ms: 1200, emotion: "hesitant", interruptible: true }, drawingCandidates: [], possibleIntents: [], uncertainty: "high", fallback: true };
 }
 function describeError(error: unknown): string { return error instanceof Error ? error.message : "分析失败"; }
 

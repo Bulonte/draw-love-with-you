@@ -282,6 +282,12 @@ func validateAnalyzeResponse(request analyzeRequest, response analyzeResponse) e
 	if _, ok := allowedActions[response.SuggestedAction]; !ok {
 		return fmt.Errorf("response action is not allowed")
 	}
+	if response.SuggestedAction == "TRY_USE_DRAWING" {
+		allowedPhase := request.PhaseID == "IDENTITY" || request.PhaseID == "GIFT_MISUNDERSTANDING" || request.PhaseID == "CO_CREATION" || request.PhaseID == "FREE_PAUSE"
+		if !allowedPhase || request.Owner != "player" {
+			return fmt.Errorf("drawing response action is not allowed in this phase")
+		}
+	}
 	if len(request.AllowedActions) > 0 {
 		if _, ok := containsAction(request.AllowedActions, response.SuggestedAction); !ok {
 			return fmt.Errorf("response action was not requested")
