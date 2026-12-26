@@ -32,6 +32,12 @@ const phasePrompt = requireElement("phase-prompt", HTMLElement);
 const eventLog = requireElement("event-log", HTMLPreElement);
 const advancePhaseButton = requireElement("advance-phase", HTMLButtonElement);
 const continueStoryButton = requireElement("continue-story", HTMLButtonElement);
+const declineCharacterButton = document.createElement("button");
+declineCharacterButton.type = "button";
+declineCharacterButton.textContent = "先这样就好";
+declineCharacterButton.hidden = true;
+declineCharacterButton.className = "secondary";
+continueStoryButton.insertAdjacentElement("beforebegin", declineCharacterButton);
 const eventRecorder = new EventRecorder();
 const memoryBuilder = new MemoryBuilder();
 const memorySelector = new MemorySelector();
@@ -204,6 +210,8 @@ function updatePhaseStatus(phase: PhaseId): void {
   advancePhaseButton.textContent = "安静地结束体验";
   continueStoryButton.hidden = phase !== "FREE_PAUSE";
   continueStoryButton.disabled = phase !== "FREE_PAUSE" || canvasSystem?.isDrawing() === true || characterController?.isBusy() === true;
+  declineCharacterButton.hidden = phase !== "CO_CREATION";
+  declineCharacterButton.disabled = phase !== "CO_CREATION" || canvasSystem?.isDrawing() === true || characterController?.isBusy() === true;
   eventLog.textContent = events.slice(-8).map((event) => `${event.event_id} ${event.phase_id} ${event.type}${event.drawing_id ? ` ${event.drawing_id}` : ""}`).join("\n");
   if (!nextPhase && phase === "DONE") advancePhaseButton.disabled = true;
 }
@@ -361,6 +369,12 @@ exportPngButton.addEventListener("click", () => {
   eventRecorder.record({ type: "SESSION_EXPORTED", phase_id: gameFlow.getCurrentPhase() ?? "BOOT", payload: { format: "png" } });
 });
 exportEventsButton.addEventListener("click", () => { if (canvasSystem) downloadFile("events.jsonl", canvasSystem.exportJsonl(), "application/jsonl"); });
+declineCharacterButton.addEventListener("click", () => {
+  if (canvasSystem?.declineCharacterDrawing()) {
+    status.textContent = "小家伙把未完成的形状留在纸上，你可以继续看，也可以添上一笔。";
+    processNewEvents();
+  }
+});
 continueStoryButton.addEventListener("click", () => {
   if (gameFlow.getCurrentPhase() !== "FREE_PAUSE" || canvasSystem?.isDrawing() || characterController?.isBusy()) return;
   eventRecorder.record({ type: "CHARACTER_INVITED_PLAYER", phase_id: "FREE_PAUSE", payload: { invitation: "continue_to_recall", response: "accepted" } });

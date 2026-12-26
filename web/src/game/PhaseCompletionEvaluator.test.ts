@@ -29,6 +29,14 @@ describe("PhaseCompletionEvaluator", () => {
     expect(evaluator.evaluate(snapshot("FREE_PAUSE", [event("CHARACTER_INVITED_PLAYER", "FREE_PAUSE", { response: "accepted" }), event("CHARACTER_ACTION_RESOLVED", "FREE_PAUSE", { action: "SIT_WITH_PLAYER", result: "completed" })])).state).toBe("ready");
   });
 
+  it("allows a clear co-creation decline without inventing a player drawing", () => {
+    const value = snapshot("CO_CREATION", [
+      event("CHARACTER_INVITED_PLAYER", "CO_CREATION"),
+      event("PLAYER_DECLINED_CHARACTER_DRAWING", "CO_CREATION", { response: "leave_as_is" }),
+    ]);
+    expect(evaluator.evaluate(value).state).toBe("ready");
+  });
+
   it("only proposes the fixed next phase for ready evidence", () => {
     const value = snapshot("MEET", [event("CHARACTER_ACTION_RESOLVED", "MEET", { action: "LOOK_AT_POINTER", result: "completed" })]);
     const result = evaluator.evaluate(value);

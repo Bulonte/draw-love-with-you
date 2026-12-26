@@ -30,13 +30,17 @@ function evidenceFor(phase: PhaseId, events: readonly GameEvent[]): GameEvent[] 
   }
 
   // Only a response after the latest input can close this round. An invitation is not a response.
-  const latest = [...events].reverse().find(e => e.type === "PLAYER_SUBMITTED_DRAWING" || e.type === "PLAYER_STARTED_DRAWING" ||
+  const latest = [...events].reverse().find(e => e.type === "PLAYER_SUBMITTED_DRAWING" || e.type === "PLAYER_DECLINED_CHARACTER_DRAWING" || e.type === "PLAYER_STARTED_DRAWING" ||
     e.type === "PLAYER_UNDONE_STROKE" || (phase === "FREE_PAUSE" && e.type === "CHARACTER_INVITED_PLAYER" && e.payload.response === "accepted"));
   const after = latest ? events.slice(events.indexOf(latest) + 1) : events;
   const company = after.find(e => completed(e) && e.payload.action === "SIT_WITH_PLAYER");
   if (phase === "FREE_PAUSE" && latest?.type === "CHARACTER_INVITED_PLAYER") return company ? [latest, company] : [];
   const invitation = events.find(e => e.type === "CHARACTER_INVITED_PLAYER");
   if (phase === "CO_CREATION" && !invitation) return [];
+  if (latest?.type === "PLAYER_DECLINED_CHARACTER_DRAWING" && phase === "CO_CREATION") {
+    const invitationEvent = events.find(e => e.type === "CHARACTER_INVITED_PLAYER");
+    return invitationEvent ? [invitationEvent, latest, ...(company ? [company] : [])] : [latest];
+  }
   if (latest?.type !== "PLAYER_SUBMITTED_DRAWING") {
     if (phase !== "IDENTITY" || !company) return [];
     const invite = events.find(e => completed(e) && e.payload.action === "INVITE_PLAYER");
