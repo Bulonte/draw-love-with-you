@@ -1,5 +1,5 @@
 import { CanvasSystem } from "./canvas/index.js";
-import { CharacterController, CharacterVisual, OFFLINE_PLAN_FIXTURES, validateCharacterDrawingPlan, type CharacterDrawingPlanIdentity } from "./character/index.js";
+import { CharacterController, CharacterStagePerformance, CharacterVisual, OFFLINE_PLAN_FIXTURES, validateCharacterDrawingPlan, type CharacterDrawingPlanIdentity, type CharacterPerformanceScene } from "./character/index.js";
 import { GameFlow, PhaseStateMachine, createPhaseHandlers, getPhaseCopy } from "./game/index.js";
 import { EventRecorder, MemoryBuilder, MemorySelector } from "./memory/index.js";
 import type { ActionIntent, DrawingObject, PhaseId } from "./shared/contracts.js";
@@ -42,9 +42,10 @@ const eventRecorder = new EventRecorder();
 const memoryBuilder = new MemoryBuilder();
 const memorySelector = new MemorySelector();
 const audioCuePlayer = new AudioCuePlayer();
+const characterPerformance = new CharacterStagePerformance();
+const characterVisual = new CharacterVisual(characterCanvas, characterPerformance);
 let canvasSystem: CanvasSystem | null = null;
 let characterController: CharacterController | null = null;
-let characterVisualTimer: number | null = null;
 const recalledMemoryIds = new Set<string>();
 let sessionNumber = 1;
 let activeAnalyze: AbortController | null = null;
@@ -146,9 +147,10 @@ function analyzeDrawing(drawing: DrawingObject): void {
 }
 
 function setCharacterVisualState(state: "idle" | "observing" | "trying" | "interrupted"): void {
-  if (characterVisualTimer !== null) window.clearTimeout(characterVisualTimer);
-  characterVisualTimer = null;
-  new CharacterVisual(characterCanvas).setState(state);
+  characterVisual.setState(state);
+  if (state === "trying") characterPerformance.setScene("draw");
+  else if (state === "observing") characterPerformance.setScene("observe");
+  else if (state === "idle" && characterPerformance.getScene() === "draw") characterPerformance.setScene("idle");
 }
 
 function downloadFile(name: string, content: string, mimeType: string): void {
@@ -174,9 +176,32 @@ characterController = new CharacterController({
   getCurrentPhase: () => gameFlow.getCurrentPhase() ?? "BOOT",
   getDrawings: () => canvasSystem?.getDrawings() ?? [],
   onStatus: (message) => { status.textContent = message; },
-  onCharacterDraw: (drawing, points, onProgress) => canvasSystem?.drawCharacterResponse(drawing.drawing_id, points, onProgress) ?? Promise.resolve(false),
+  onActionStarted: (action) => {
+    if (action === "PUSH_DRAWING_TO_PLAYER" || action === "PICK_UP_DRAWING" || action === "PUT_DOWN_DRAWING") {
+      audioCuePlayer.play("paper_move");
+      characterPerformance.setScene("gift");
+    } else if (action === "SIT_WITH_PLAYER" || action === "WAIT_FOR_PLAYER") {
+      characterPerformance.setScene("wait");
+    } else if (action === "INVITE_PLAYER") {
+      characterPerformance.setScene("handoff");
+      audioCuePlayer.play("character_pencil");
+    } else if (action === "HESITATE") {
+      characterPerformance.setScene("habit-erase");
+      audioCuePlayer.play("erase");
+    } else {
+      characterPerformance.setScene("observe");
+    }
+    characterVisual.setState(action === "DRAW_ON_OWN_LAYER" || action === "IMITATE_STROKE" ? "trying" : "observing");
+  },
+  onCharacterDraw: (drawing, points, onProgress) => {
+    audioCuePlayer.play("character_draw");
+    return (canvasSystem?.drawCharacterResponse(drawing.drawing_id, points, onProgress) ?? Promise.resolve(false)).finally(() => audioCuePlayer.stop("character_draw"));
+  },
   onActionFinished: () => {
-    if (gameFlow.getCurrentPhase() !== "ENDING") setCharacterVisualState("idle");
+    audioCuePlayer.stop("character_draw");
+    if (gameFlow.getCurrentPhase() === "ENDING") characterPerformance.setScene("ending");
+    else if (gameFlow.getCurrentPhase() === "CHARACTER_RECALL") characterPerformance.setScene("recall");
+    else setCharacterVisualState("idle");
     window.setTimeout(() => {
       gameFlow.setInteractionState({ playerDrawing: canvasSystem?.isDrawing() ?? false, characterBusy: characterController?.isBusy() ?? false });
       processNewEvents();
@@ -198,6 +223,7 @@ let quietTimer: number | undefined;
 function sitTogether(): void {
   if (characterController?.act({ action: "SIT_WITH_PLAYER", target_drawing_id: null, target_point: null,
     duration_ms: 2200, emotion: "neutral", interruptible: true })) {
+    characterPerformance.setScene("wait");
     setCharacterVisualState("observing");
     status.textContent = "小家伙收好笔，坐在你旁边，陪你一起看着纸面。";
   }
@@ -219,6 +245,13 @@ function renderPhase(phase: PhaseId): void {
   activeAnalyze?.abort();
   activeAnalyze = null;
   audioCuePlayer.play(phase === "ENDING" ? "ending" : "phase_enter");
+  const phaseScene: Partial<Record<PhaseId, CharacterPerformanceScene>> = {
+    BOOT: "idle", MEET: "meet", IDENTITY: "point-self", GIFT_MISUNDERSTANDING: "offer",
+    CHARACTER_HABIT: "habit", CO_CREATION: "draw", FREE_PAUSE: "wait",
+    CHARACTER_RECALL: "recall", PLAYER_MOMENT: "reassure", ENDING: "ending", DONE: "ending",
+  };
+  characterPerformance.setScene(phaseScene[phase] ?? "idle");
+  if (phase === "GIFT_MISUNDERSTANDING" || phase === "CHARACTER_HABIT" || phase === "CHARACTER_RECALL") audioCuePlayer.play("character_step");
   const copy = getPhaseCopy(phase);
   phaseTitle.textContent = copy.title;
   phasePrompt.textContent = copy.prompt;
@@ -247,17 +280,76 @@ function updatePhaseStatus(phase: PhaseId): void {
 
 function playLocalPhaseAction(phase: PhaseId): void {
   const action: ActionIntent = {
-    action: phase === "MEET" ? "LOOK_AT_POINTER" : phase === "IDENTITY" ? "INVITE_PLAYER" : phase === "GIFT_MISUNDERSTANDING" ? "HESITATE" : phase === "PLAYER_MOMENT" ? "SIT_WITH_PLAYER" : "HESITATE",
+    action: phase === "MEET" ? "LOOK_AT_POINTER" : phase === "IDENTITY" ? "INVITE_PLAYER" : phase === "GIFT_MISUNDERSTANDING" ? "PUSH_DRAWING_TO_PLAYER" : phase === "CHARACTER_HABIT" ? "HESITATE" : phase === "PLAYER_MOMENT" ? "SIT_WITH_PLAYER" : "HESITATE",
     target_drawing_id: null,
     target_point: { x: 0.5, y: 0.5 },
     duration_ms: 900,
     emotion: phase === "MEET" ? "curious" : "hesitant",
     interruptible: true,
   };
+  if (phase === "GIFT_MISUNDERSTANDING") {
+    void drawGiftAndOffer();
+    return;
+  }
+  if (phase === "CHARACTER_HABIT") {
+    void drawHabitDraft();
+    return;
+  }
   if (characterController?.act(action)) {
-    setCharacterVisualState("observing");
+    const scene = phase === "IDENTITY" ? "offer" : phase === "MEET" ? "meet" : phase === "PLAYER_MOMENT" ? "reassure" : "observe";
+    characterPerformance.setScene(scene);
+    characterVisual.setState("observing");
     status.textContent = phase === "MEET" ? "小家伙朝你的方向看过来。" : phase === "IDENTITY" ? "小家伙把笔推到你面前，等你画下第一笔。" : getPhaseCopy(phase).prompt;
   }
+}
+
+async function drawGiftAndOffer(): Promise<void> {
+  if (!canvasSystem || gameFlow.getCurrentPhase() !== "GIFT_MISUNDERSTANDING") return;
+  const points = [
+    { x: 0.49, y: 0.47, t: 0 }, { x: 0.54, y: 0.47, t: 90 }, { x: 0.54, y: 0.53, t: 180 },
+    { x: 0.49, y: 0.53, t: 270 }, { x: 0.49, y: 0.47, t: 360 },
+    { x: 0.47, y: 0.45, t: 450 }, { x: 0.56, y: 0.45, t: 540 },
+  ];
+  characterPerformance.setScene("draw");
+  characterVisual.setState("trying");
+  audioCuePlayer.play("character_draw");
+  const drawing = await canvasSystem.drawCharacterPoints(points);
+  audioCuePlayer.stop("character_draw");
+  if (!drawing || gameFlow.getCurrentPhase() !== "GIFT_MISUNDERSTANDING") return;
+  characterPerformance.setScene("gift");
+  const targetX = Math.max(0.12, Math.min(0.86, drawing.bounds.x - 0.12));
+  canvasSystem.moveDrawing(drawing.drawing_id, targetX - drawing.bounds.x, 0);
+  audioCuePlayer.play("paper_move");
+  const intent: ActionIntent = {
+    action: "PUSH_DRAWING_TO_PLAYER", target_drawing_id: drawing.drawing_id,
+    target_point: { x: targetX, y: drawing.bounds.y + drawing.bounds.h / 2 },
+    duration_ms: 900, emotion: "happy", interruptible: true,
+  };
+  characterController?.act(intent);
+  status.textContent = "小家伙画下一个小礼物，把它推到你这边。你可以回赠一幅画，也可以先看看。";
+}
+
+async function drawHabitDraft(): Promise<void> {
+  if (!canvasSystem || gameFlow.getCurrentPhase() !== "CHARACTER_HABIT") return;
+  const points = [
+    { x: 0.59, y: 0.52, t: 0 }, { x: 0.62, y: 0.48, t: 100 }, { x: 0.66, y: 0.49, t: 200 },
+    { x: 0.68, y: 0.53, t: 300 }, { x: 0.65, y: 0.56, t: 400 }, { x: 0.62, y: 0.55, t: 500 },
+  ];
+  characterPerformance.setScene("draw");
+  characterVisual.setState("trying");
+  audioCuePlayer.play("character_draw");
+  const drawing = await canvasSystem.drawCharacterPoints(points);
+  audioCuePlayer.stop("character_draw");
+  if (!drawing || gameFlow.getCurrentPhase() !== "CHARACTER_HABIT") return;
+  characterPerformance.setScene("habit-erase");
+  characterVisual.setState("observing");
+  audioCuePlayer.play("erase");
+  const intent: ActionIntent = {
+    action: "HESITATE", target_drawing_id: drawing.drawing_id, target_point: null,
+    duration_ms: 900, emotion: "hesitant", interruptible: true,
+  };
+  characterController?.act(intent);
+  status.textContent = "小家伙停在這幅不太滿意的草稿旁，橡皮擦已拿在手裡。你可以留下它、補一筆，或讓它自己決定。";
 }
 
 function actOnDrawing(drawing: DrawingObject, phase: PhaseId): void {
@@ -281,8 +373,11 @@ function invitePlayerToDraw(): void {
     processNewEvents();
     return;
   }
+  if (!canvasSystem) return;
   status.textContent = "小家伙正在纸上留下一段未完成的形状……";
-  void canvasSystem?.drawCharacterSeed().then((drawing) => {
+  setCharacterVisualState("trying");
+  audioCuePlayer.play("character_draw");
+  void canvasSystem.drawCharacterSeed().then((drawing) => {
     if (gameFlow.getCurrentPhase() !== "CO_CREATION") return;
     if (!drawing) {
       eventRecorder.record({ type: "CHARACTER_INVITED_PLAYER", phase_id: "CO_CREATION", payload: { invitation: "continue_together", seed: "fallback_unavailable" } });
@@ -291,6 +386,9 @@ function invitePlayerToDraw(): void {
       status.textContent = "小家伙留下一段未完成的形状，邀请你接着画。";
     }
     processNewEvents();
+  }).finally(() => {
+    audioCuePlayer.stop("character_draw");
+    if (gameFlow.getCurrentPhase() === "CO_CREATION") setCharacterVisualState("idle");
   });
 }
 
@@ -348,6 +446,7 @@ async function createCharacterDrawingFromMemory(memory: import("./shared/contrac
   status.textContent = sourceDrawingId === memory.drawing_id ? "小家伙停下来回想刚才那段相处，准备留下一幅自己的画……" : "小家伙看着你的画，正在想怎么画出一个真正的回应……";
   if (plan.performance.pause_ms > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, plan.performance.pause_ms));
   if (!isCurrent()) return;
+  audioCuePlayer.play("character_draw");
   let drawingId: string | null = null;
   for (const [index, stroke] of plan.strokes.entries()) {
     if (!isCurrent()) break;
@@ -366,6 +465,7 @@ async function createCharacterDrawingFromMemory(memory: import("./shared/contrac
     }
     if (index < plan.strokes.length - 1) await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
   }
+  audioCuePlayer.stop("character_draw");
   if (!isCurrent() || !drawingId || !canvasSystem.getDrawing(drawingId)) return;
   const evidenceStillValid = plan.evidence_event_ids.every((id) => eventRecorder.getEvents().some((event) => event.event_id === id)) && evidenceEventIds.every((id) => eventRecorder.getEvents().some((event) => event.event_id === id && (event.type !== "PLAYER_SUBMITTED_DRAWING" || event.drawing_id === sourceDrawingId)));
   if (!evidenceStillValid) return;
@@ -421,16 +521,25 @@ canvasSystem = new CanvasSystem({
     const interrupted = characterController?.isBusy() ?? false;
     canvasSystem?.cancelCharacterDrawing();
     characterController?.interrupt();
-    audioCuePlayer.play("paper_touch");
-    if (interrupted) { status.textContent = "小家伙停下动作，让出纸面。"; setCharacterVisualState("interrupted"); }
+    audioCuePlayer.play(interrupted ? "pencil_up" : "pencil_down");
+    if (interrupted) {
+      audioCuePlayer.stop("character_draw");
+      status.textContent = "小家伙停下动作，让出纸面。";
+      setCharacterVisualState("interrupted");
+    } else {
+      audioCuePlayer.play("drawing_start");
+    }
   },
   onPlayerFinishedDrawing: (drawing) => {
+    audioCuePlayer.play("pencil_up");
+    audioCuePlayer.stop("drawing_start");
     gameFlow.setInteractionState({ playerDrawing: false, characterBusy: characterController?.isBusy() ?? false });
     const phase = gameFlow.getCurrentPhase();
     if (!phase) return;
     audioCuePlayer.play("character_notice");
     const events = eventRecorder.getEvents();
     const last = events[events.length - 1];
+    audioCuePlayer.stop("drawing_start");
     if (last?.type === "PLAYER_SUBMITTED_DRAWING" && ["IDENTITY", "GIFT_MISUNDERSTANDING", "CO_CREATION", "FREE_PAUSE"].includes(phase)) {
       window.clearTimeout(quietTimer);
       analyzeDrawing(drawing);
