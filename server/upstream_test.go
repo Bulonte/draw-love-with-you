@@ -320,13 +320,15 @@ func TestLiveUpstreamHTTPTransportSingleAttemptAndStrictResponse(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			var calls int
 			var mu sync.Mutex
-			var gotKey, gotModel, gotImageURL string
+			var gotKey string
+			var gotModel, gotImageURL string
 			upstreamServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				bodyBytes, _ := io.ReadAll(r.Body)
 				r.Body = io.NopCloser(strings.NewReader(string(bodyBytes)))
 				test.handler(w, r)
 				var body map[string]any
 				_ = json.Unmarshal(bodyBytes, &body)
+				var localModel, localImageURL string
 				messages, _ := body["messages"].([]any)
 				if len(messages) > 1 {
 					user, _ := messages[1].(map[string]any)
@@ -334,13 +336,14 @@ func TestLiveUpstreamHTTPTransportSingleAttemptAndStrictResponse(t *testing.T) {
 					if len(content) > 1 {
 						image, _ := content[1].(map[string]any)
 						imageURL, _ := image["image_url"].(map[string]any)
-						gotImageURL, _ = imageURL["url"].(string)
+						localImageURL, _ = imageURL["url"].(string)
 					}
 				}
-				gotModel, _ = body["model"].(string)
+				localModel, _ = body["model"].(string)
 				mu.Lock()
 				calls++
 				gotKey = r.Header.Get("X-Test-Key")
+				gotModel, gotImageURL = localModel, localImageURL
 				mu.Unlock()
 			}))
 			defer upstreamServer.Close()
