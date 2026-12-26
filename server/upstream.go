@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
@@ -31,12 +32,13 @@ type UpstreamConfig struct {
 	Endpoint     string
 	APIKey       string
 	APIKeyHeader string
+	Model        string
 	Client       *http.Client
 }
 
 // Validate checks provider settings without exposing any credential value.
 func (config UpstreamConfig) Validate() error {
-	if config.Endpoint == "" && config.APIKey == "" && config.APIKeyHeader == "" {
+	if config.Endpoint == "" && config.APIKey == "" && config.APIKeyHeader == "" && config.Model == "" {
 		return nil
 	}
 	if config.Endpoint == "" {
@@ -49,6 +51,9 @@ func (config UpstreamConfig) Validate() error {
 	if config.APIKey == "" {
 		return fmt.Errorf("DRAW_LOVE_UPSTREAM_API_KEY is required when an endpoint is configured")
 	}
+	if config.Model == "" {
+		return fmt.Errorf("DRAW_LOVE_UPSTREAM_MODEL is required when an endpoint is configured")
+	}
 	if config.APIKeyHeader != "" && !isValidHeaderName(config.APIKeyHeader) {
 		return fmt.Errorf("DRAW_LOVE_UPSTREAM_API_KEY_HEADER is not a valid HTTP header name")
 	}
@@ -56,7 +61,7 @@ func (config UpstreamConfig) Validate() error {
 }
 
 func (config UpstreamConfig) ready() bool {
-	return config.Endpoint != "" && config.APIKey != ""
+	return config.Endpoint != "" && config.APIKey != "" && config.Model != ""
 }
 
 func (config UpstreamConfig) keyHeaderName() string {
@@ -66,10 +71,7 @@ func (config UpstreamConfig) keyHeaderName() string {
 	return defaultAPIKeyHeader
 }
 
-// jsonUpstreamClient is a single-attempt HTTP transport for a JSON upstream
-// whose request and response already follow the frozen analyze contract.
-// It is not installed without provider configuration; a vendor adapter must map
-// its own multimodal payload before any real provider is enabled.
+// jsonUpstreamClient sends a multimodal request to an OpenAI-compatible Chat Completions endpoint.
 type jsonUpstreamClient struct {
 	config  UpstreamConfig
 	client  *http.Client
@@ -79,14 +81,15 @@ type jsonUpstreamClient struct {
 func newJSONUpstreamClient(config UpstreamConfig, timeout time.Duration) UpstreamClient {
 	client := config.Client
 	if client == nil {
-		client = &http.Client{}
+		client = &http.Client{Timeout: timeout}
+	} else {
+		client = &http.Client{Transport: client.Transport, CheckRedirect: client.CheckRedirect, Jar: client.Jar, Timeout: timeout}
 	}
-	client.Timeout = timeout
 	return &jsonUpstreamClient{config: config, client: client, timeout: timeout}
 }
 
 func (upstream *jsonUpstreamClient) Analyze(ctx context.Context, request analyzeRequest) (analyzeResponse, error) {
-	body, err := json.Marshal(upstreamRequestFromAnalyze(request))
+	body, err := json.Marshal(chatCompletionRequest(request, upstream.config.Model))
 	if err != nil {
 		return analyzeResponse{}, fmt.Errorf("encode upstream request: %w", err)
 	}
@@ -98,7 +101,11 @@ func (upstream *jsonUpstreamClient) Analyze(ctx context.Context, request analyze
 		return analyzeResponse{}, fmt.Errorf("create upstream request: %w", err)
 	}
 	httpRequest.Header.Set("Content-Type", "application/json")
-	httpRequest.Header.Set(upstream.config.keyHeaderName(), upstream.config.APIKey)
+	credential := upstream.config.APIKey
+	if strings.EqualFold(upstream.config.keyHeaderName(), "Authorization") && !strings.Contains(credential, " ") {
+		credential = "Bearer " + credential
+	}
+	httpRequest.Header.Set(upstream.config.keyHeaderName(), credential)
 
 	httpResponse, err := upstream.client.Do(httpRequest)
 	if err != nil {
@@ -106,7 +113,9 @@ func (upstream *jsonUpstreamClient) Analyze(ctx context.Context, request analyze
 	}
 	defer httpResponse.Body.Close()
 	if httpResponse.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, io.LimitReader(httpResponse.Body, 64))
+		snippet, _ := io.ReadAll(io.LimitReader(httpResponse.Body, 4096))
+		sanitized := strings.ReplaceAll(string(snippet), upstream.config.APIKey, "[REDACTED]")
+		log.Printf("upstream rejected request: status=%d body=%s", httpResponse.StatusCode, sanitized)
 		return analyzeResponse{}, fmt.Errorf("upstream status %d", httpResponse.StatusCode)
 	}
 	raw, err := io.ReadAll(io.LimitReader(httpResponse.Body, maxUpstreamBodyBytes+1))
@@ -116,34 +125,86 @@ func (upstream *jsonUpstreamClient) Analyze(ctx context.Context, request analyze
 	if len(raw) > maxUpstreamBodyBytes {
 		return analyzeResponse{}, fmt.Errorf("upstream response too large")
 	}
+	var envelope struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if err := json.Unmarshal(raw, &envelope); err != nil || len(envelope.Choices) != 1 {
+		return analyzeResponse{}, fmt.Errorf("decode upstream completion failed")
+	}
+	content := strings.TrimSpace(envelope.Choices[0].Message.Content)
+	content = strings.TrimSpace(strings.TrimPrefix(content, "```json"))
+	content = strings.TrimSpace(strings.TrimPrefix(content, "```"))
+	content = strings.TrimSpace(strings.TrimSuffix(content, "```"))
 	var response analyzeResponse
-	decoder := json.NewDecoder(strings.NewReader(string(raw)))
+	decoder := json.NewDecoder(strings.NewReader(strings.TrimSpace(content)))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&response); err != nil {
-		return analyzeResponse{}, fmt.Errorf("decode upstream response: %w", err)
+		return analyzeResponse{}, fmt.Errorf("decode upstream analysis failed: %w", err)
 	}
 	if err := decoder.Decode(new(any)); err != io.EOF {
-		return analyzeResponse{}, fmt.Errorf("upstream response must contain one JSON object")
+		return analyzeResponse{}, fmt.Errorf("upstream analysis must contain one JSON object: %v", err)
 	}
 	return response, nil
 }
 
-// upstreamRequestFromAnalyze forwards only frozen contract fields and never
-// passes a data URL prefix to an upstream provider.
-func upstreamRequestFromAnalyze(request analyzeRequest) map[string]any {
-	encoded := request.ImageBase64
-	if strings.Contains(encoded, "data:") {
+// chatCompletionRequest forwards the original drawing and limits the model to a structured, identity-bound action suggestion.
+func chatCompletionRequest(request analyzeRequest, model string) map[string]any {
+	encoded, err := encodeUpstreamBase64(request.ImageBase64)
+	if err != nil {
 		encoded = ""
 	}
+	dataURL := "data:image/png;base64," + encoded
+	contract := map[string]any{
+		"request_id": request.RequestID, "phase_id": request.PhaseID, "drawing_id": request.DrawingID,
+		"revision": request.Revision, "mode": "live", "drawing_candidates": []drawingCandidate{},
+		"possible_intents": []string{}, "suggested_action": "LOOK_AT_DRAWING", "target_drawing_id": request.DrawingID,
+		"target_point": targetPoint{X: 0.5, Y: 0.5}, "duration_ms": 1200, "emotion": "curious",
+		"memory_link_id": nil, "uncertainty": "medium", "fallback": false,
+	}
 	return map[string]any{
-		"request_id":      request.RequestID,
-		"session_id":      request.SessionID,
-		"phase_id":        request.PhaseID,
-		"drawing_id":      request.DrawingID,
-		"revision":        request.Revision,
-		"image_base64":    encoded,
-		"context":         request.Context,
-		"allowed_actions": request.AllowedActions,
+		"model": model, "temperature": 0.2, "response_format": map[string]string{"type": "json_object"},
+		"messages": []any{
+			map[string]string{"role": "system", "content": "You observe a child's drawing and suggest one gentle character action. Never decide whether a game phase is complete or request a phase transition. Return one JSON object with exactly the same keys and value types as the supplied response contract; do not add keys or omit keys. Copy request_id, phase_id, drawing_id, revision, mode, target_drawing_id, and fallback exactly from the contract. Keep drawing_candidates as an array of objects, each with exactly label (string) and confidence (number from 0 to 1); keep possible_intents as an array of strings, and memory_link_id as null or a string. Choose suggested_action only from allowed_actions. target_point coordinates are normalized 0..1. Keep duration_ms in 200..5000; emotion one of curious,happy,hesitant,sad,neutral; uncertainty one of low,medium,high. Drawing candidate labels must be brief, tentative and non-identifying."},
+			map[string]any{"role": "user", "content": []any{
+				map[string]string{"type": "text", "text": fmt.Sprintf("Request contract: %s\nContext: %s\nAllowed actions: %s", mustJSON(contract), mustJSON(request.Context), mustJSON(request.AllowedActions))},
+				map[string]any{"type": "image_url", "image_url": map[string]string{"url": dataURL}},
+			}},
+		},
+	}
+}
+
+func mustJSON(value any) string {
+	encoded, _ := json.Marshal(value)
+	return string(encoded)
+}
+
+func classifyHTTPError(body []byte) string {
+	var envelope struct {
+		Error struct {
+			Type    string `json:"type"`
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	_ = json.Unmarshal(body, &envelope)
+	text := strings.ToLower(envelope.Error.Type + " " + envelope.Error.Code + " " + envelope.Error.Message)
+	switch {
+	case strings.Contains(text, "auth"), strings.Contains(text, "api key"), strings.Contains(text, "token"):
+		return "authentication"
+	case strings.Contains(text, "model"):
+		return "model"
+	case strings.Contains(text, "image"), strings.Contains(text, "vision"), strings.Contains(text, "multimodal"):
+		return "image_or_vision_format"
+	case strings.Contains(text, "json"), strings.Contains(text, "response_format"):
+		return "json_mode_compatibility"
+	case strings.Contains(text, "balance"), strings.Contains(text, "quota"), strings.Contains(text, "billing"):
+		return "quota_or_billing"
+	default:
+		return "other_upstream_validation"
 	}
 }
 

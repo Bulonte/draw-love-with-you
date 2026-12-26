@@ -108,6 +108,18 @@ func TestAnalyzeLiveWithoutUpstreamReturnsFallback(t *testing.T) {
 	}
 }
 
+func TestAnalyzeValidatorRejectsDrawingResponseActionOutsidePlayerDrawingPhases(t *testing.T) {
+	var request analyzeRequest
+	if err := json.Unmarshal([]byte(testAnalyzeRequest(t, "CHARACTER_HABIT", 1)), &request); err != nil {
+		t.Fatal(err)
+	}
+	response := demoAnalyzeResponse(request)
+	response.SuggestedAction = "TRY_USE_DRAWING"
+	if err := validateAnalyzeResponse(request, response); err == nil {
+		t.Fatal("validator accepted a drawing response action outside a player drawing phase")
+	}
+}
+
 func TestAnalyzeRejectsInvalidRequestAndImage(t *testing.T) {
 	server := New(Config{Mode: ModeDemo})
 	tests := []struct {

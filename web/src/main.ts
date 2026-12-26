@@ -32,6 +32,12 @@ const phasePrompt = requireElement("phase-prompt", HTMLElement);
 const eventLog = requireElement("event-log", HTMLPreElement);
 const advancePhaseButton = requireElement("advance-phase", HTMLButtonElement);
 const continueStoryButton = requireElement("continue-story", HTMLButtonElement);
+const declineCharacterButton = document.createElement("button");
+declineCharacterButton.type = "button";
+declineCharacterButton.textContent = "先这样就好";
+declineCharacterButton.hidden = true;
+declineCharacterButton.className = "secondary";
+continueStoryButton.insertAdjacentElement("beforebegin", declineCharacterButton);
 const eventRecorder = new EventRecorder();
 const memoryBuilder = new MemoryBuilder();
 const memorySelector = new MemorySelector();
@@ -42,26 +48,26 @@ let characterVisualTimer: number | null = null;
 const recalledMemoryIds = new Set<string>();
 let sessionNumber = 1;
 let activeAnalyze: AbortController | null = null;
+let analyzeGeneration = 0;
 const aiDebug = new AiDebugPanel(() => ({ phase: gameFlow.getCurrentPhase() ?? "BOOT", drawings: canvasSystem?.getDrawings().map((drawing) => ({ drawing_id: drawing.drawing_id, revision: drawing.revision })) ?? [], events: eventRecorder.getEvents().map((event) => `${event.event_id} ${event.type}`) }));
 const aiStatus = document.createElement("p");
 aiStatus.className = "status";
 aiStatus.setAttribute("aria-live", "polite");
 aiStatus.textContent = "AI 状态检查中……";
 status.insertAdjacentElement("afterend", aiStatus);
+let liveAiAvailable = false;
 const aiClient = new HttpAiClient({ onState: (state) => {
   liveAiAvailable = state.mode === "live" && !state.fallback;
+  const modeLabel = state.mode === "demo" ? "演示模式" : "在线模式";
   aiStatus.textContent = state.fallback
-    ? `${state.mode === "demo" ? "演示模式" : "在线模式"} · 本地降级动作${state.message ? `（${state.message}）` : ""}`
-    : `${state.mode === "demo" ? "演示模式" : "在线模式"} · 已连接`;
+    ? `${modeLabel} · 本地降级动作${state.message ? `（${state.message}）` : ""}`
+    : `${modeLabel} · 已连接`;
   aiDebug.updateMode(state.mode, state.fallback, state.message);
 }, onTrace: (trace) => aiDebug.recordTrace(trace) });
-let liveAiAvailable = false;
-let analyzeGeneration = 0;
 void aiClient.getHealth().then((health) => {
   liveAiAvailable = health.mode === "live" && health.ai_available;
-  aiStatus.textContent = health.mode === "demo"
-    ? "演示模式 · 本地回应"
-    : liveAiAvailable ? "在线模式 · AI 可用" : "在线模式 · 本地回应";
+  const label = health.mode === "demo" ? "演示模式" : "在线模式";
+  aiStatus.textContent = liveAiAvailable ? `${label} · AI 可用` : `${label} · 本地回应`;
   aiDebug.updateMode(health.mode, !liveAiAvailable);
 }).catch(() => {
   liveAiAvailable = false;
@@ -96,7 +102,9 @@ function consumeAnalyzeResult(result: AnalyzeResult, generation: number, request
     setCharacterVisualState("observing");
   } else if (!result.action) {
     const phase = gameFlow.getCurrentPhase();
-    if (phase && ["IDENTITY", "GIFT_MISUNDERSTANDING", "CHARACTER_HABIT", "CO_CREATION", "PLAYER_MOMENT"].includes(phase)) actOnDrawing(drawing, phase);
+    if (phase && ["IDENTITY", "GIFT_MISUNDERSTANDING", "CHARACTER_HABIT", "CO_CREATION", "PLAYER_MOMENT"].includes(phase)) {
+      actOnDrawing(drawing, phase);
+    }
   }
   processNewEvents();
 }
@@ -202,6 +210,9 @@ function scheduleCompanionship(): void {
 
 function renderPhase(phase: PhaseId): void {
   window.clearTimeout(quietTimer);
+  analyzeGeneration += 1;
+  activeAnalyze?.abort();
+  activeAnalyze = null;
   audioCuePlayer.play(phase === "ENDING" ? "ending" : "phase_enter");
   const copy = getPhaseCopy(phase);
   phaseTitle.textContent = copy.title;
@@ -223,6 +234,8 @@ function updatePhaseStatus(phase: PhaseId): void {
   advancePhaseButton.textContent = "安静地结束体验";
   continueStoryButton.hidden = phase !== "FREE_PAUSE";
   continueStoryButton.disabled = phase !== "FREE_PAUSE" || canvasSystem?.isDrawing() === true || characterController?.isBusy() === true;
+  declineCharacterButton.hidden = phase !== "CO_CREATION";
+  declineCharacterButton.disabled = phase !== "CO_CREATION" || canvasSystem?.isDrawing() === true || characterController?.isBusy() === true;
   eventLog.textContent = events.slice(-8).map((event) => `${event.event_id} ${event.phase_id} ${event.type}${event.drawing_id ? ` ${event.drawing_id}` : ""}`).join("\n");
   if (!nextPhase && phase === "DONE") advancePhaseButton.disabled = true;
 }
@@ -243,6 +256,7 @@ function playLocalPhaseAction(phase: PhaseId): void {
 }
 
 function actOnDrawing(drawing: DrawingObject, phase: PhaseId): void {
+  if (phase !== "IDENTITY" && phase !== "GIFT_MISUNDERSTANDING" && phase !== "CO_CREATION" && phase !== "FREE_PAUSE") return;
   const action: ActionIntent = {
     action: "TRY_USE_DRAWING", target_drawing_id: drawing.drawing_id,
     target_point: { x: drawing.bounds.x + drawing.bounds.w / 2, y: drawing.bounds.y + drawing.bounds.h / 2 },
@@ -302,6 +316,7 @@ canvasSystem = new CanvasSystem({
   onPlayerStartedDrawing: () => {
     gameFlow.setInteractionState({ playerDrawing: true, characterBusy: characterController?.isBusy() ?? false });
     window.clearTimeout(quietTimer);
+    analyzeGeneration += 1;
     activeAnalyze?.abort();
     activeAnalyze = null;
     audioCuePlayer.play("paper_touch");
@@ -380,6 +395,12 @@ exportPngButton.addEventListener("click", () => {
   eventRecorder.record({ type: "SESSION_EXPORTED", phase_id: gameFlow.getCurrentPhase() ?? "BOOT", payload: { format: "png" } });
 });
 exportEventsButton.addEventListener("click", () => { if (canvasSystem) downloadFile("events.jsonl", canvasSystem.exportJsonl(), "application/jsonl"); });
+declineCharacterButton.addEventListener("click", () => {
+  if (canvasSystem?.declineCharacterDrawing()) {
+    status.textContent = "小家伙把未完成的形状留在纸上，你可以继续看，也可以添上一笔。";
+    processNewEvents();
+  }
+});
 continueStoryButton.addEventListener("click", () => {
   if (gameFlow.getCurrentPhase() !== "FREE_PAUSE" || canvasSystem?.isDrawing() || characterController?.isBusy()) return;
   eventRecorder.record({ type: "CHARACTER_INVITED_PLAYER", phase_id: "FREE_PAUSE", payload: { invitation: "continue_to_recall", response: "accepted" } });

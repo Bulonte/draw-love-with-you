@@ -60,6 +60,15 @@ describe("GameFlow", () => {
     for (const exit of exits) expect(exit.payload.evidence_event_ids).not.toEqual([]);
   });
 
+  it("moves past co-creation when the player leaves the unfinished shape as-is", () => {
+    const { flow, emit, complete } = setup();
+    flow.start(); flow.update(0); complete("LOOK_AT_POINTER"); complete("INVITE_PLAYER");
+    emit("PLAYER_SUBMITTED_DRAWING", { revision: 1 }); complete("TRY_USE_DRAWING");
+    emit("PLAYER_SUBMITTED_DRAWING", { revision: 1 }); complete("TRY_USE_DRAWING");
+    complete("HESITATE"); emit("CHARACTER_INVITED_PLAYER"); emit("PLAYER_DECLINED_CHARACTER_DRAWING", { response: "leave_as_is" });
+    expect(flow.getCurrentPhase()).toBe("FREE_PAUSE");
+  });
+
   it("rejects interrupted and stale responses after a new drawing revision", () => {
     const { flow, emit, complete } = setup();
     flow.start(); flow.update(0); complete("LOOK_AT_POINTER");

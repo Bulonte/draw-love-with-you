@@ -46,7 +46,7 @@ func clearConfigEnvironment(t *testing.T) {
 	t.Helper()
 	for _, key := range []string{
 		"DRAW_LOVE_HOST", "DRAW_LOVE_PORT", "DRAW_LOVE_MODE", "DRAW_LOVE_REQUEST_TIMEOUT",
-		"DRAW_LOVE_UPSTREAM_ENDPOINT", "DRAW_LOVE_UPSTREAM_API_KEY", "DRAW_LOVE_UPSTREAM_API_KEY_HEADER",
+		"DRAW_LOVE_UPSTREAM_ENDPOINT", "DRAW_LOVE_UPSTREAM_API_KEY", "DRAW_LOVE_UPSTREAM_API_KEY_HEADER", "DRAW_LOVE_UPSTREAM_MODEL",
 	} {
 		if err := os.Unsetenv(key); err != nil {
 			t.Fatalf("Unsetenv(%q) error = %v", key, err)

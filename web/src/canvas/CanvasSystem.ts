@@ -32,7 +32,7 @@ type NormalizedPoint = { x: number; y: number };
 type CanvasEventType =
   | "PLAYER_STARTED_DRAWING" | "PLAYER_FINISHED_DRAWING" | "PLAYER_ADDED_STROKE" | "PLAYER_UNDONE_STROKE"
   | "PLAYER_MOVED_DRAWING" | "PLAYER_SCALED_DRAWING" | "PLAYER_HIDDEN_DRAWING" | "PLAYER_RESTORED_DRAWING"
-  | "PLAYER_ACCEPTED_CHARACTER_DRAWING" | "PLAYER_REMOVED_CHARACTER_DRAWING" | "PLAYER_SUBMITTED_DRAWING"
+  | "PLAYER_ACCEPTED_CHARACTER_DRAWING" | "PLAYER_DECLINED_CHARACTER_DRAWING" | "PLAYER_REMOVED_CHARACTER_DRAWING" | "PLAYER_SUBMITTED_DRAWING"
   | "CHARACTER_INVITED_PLAYER";
 
 /** Pointer input adapter: routes events to CanvasInteraction, DrawingStore, and EventRecorder. */
@@ -200,6 +200,14 @@ export class CanvasSystem {
 
   public removeLatestCharacterDrawing(): DrawingObject | null {
     return this.characterOps.removeLatestVisible();
+  }
+
+  public declineCharacterDrawing(): boolean {
+    if (this.options.getCurrentPhase() !== "CO_CREATION") return false;
+    const drawing = this.getDrawings().slice().reverse().find((item) => item.owner === "character" && item.visibility === "visible");
+    this.record("PLAYER_DECLINED_CHARACTER_DRAWING", drawing?.drawing_id ?? "", { response: "leave_as_is" });
+    this.publishFacts();
+    return true;
   }
 
   public removeCharacterDrawing(drawingId: string): DrawingObject | null {
