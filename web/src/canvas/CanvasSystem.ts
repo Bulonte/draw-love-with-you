@@ -18,6 +18,7 @@ export interface CanvasSystemOptions {
   getCurrentPhase: () => PhaseId;
   onCharacterStrokeAdded: (stroke: Stroke) => void;
   onPlayerStartedDrawing: () => void;
+  onPlayerMovedDrawing?: (drawing: DrawingObject) => void;
   onPlayerFinishedDrawing: (drawing: DrawingObject) => void;
   onFactsChanged: (drawings: readonly DrawingObject[], strokes: readonly Stroke[], events: readonly GameEvent[]) => void;
 }
@@ -228,8 +229,14 @@ export class CanvasSystem {
   }
 
   public async drawCharacterSeed(): Promise<DrawingObject | null> {
-    const drawing = await this.characterOps.drawSeed(this.characterOps.getUnfinishedSeedPoints());
-    if (drawing) this.record("CHARACTER_INVITED_PLAYER", drawing.drawing_id, { invitation: "add_a_line", seed_complete: true });
+    return this.drawCharacterPoints(this.characterOps.getUnfinishedSeedPoints());
+  }
+
+  public async drawCharacterPoints(points: readonly StrokePoint[]): Promise<DrawingObject | null> {
+    const drawing = await this.characterOps.drawSeed(points);
+    if (drawing && points.length === 7 && this.options.getCurrentPhase() === "CO_CREATION") {
+      this.record("CHARACTER_INVITED_PLAYER", drawing.drawing_id, { invitation: "add_a_line", seed_complete: true });
+    }
     return drawing;
   }
 
@@ -259,6 +266,7 @@ export class CanvasSystem {
     canvas.addEventListener("pointercancel", this.onPointerUp);
     canvas.addEventListener("lostpointercapture", this.onPointerUp);
     window.addEventListener("resize", this.resize);
+    window.addEventListener("paper-asset-ready", this.render);
     // Only the legacy owner-select sandbox owns its toolbar. The game binds player commands in main.ts.
     if (this.options.ownerSelect) {
       undoButton.addEventListener("click", this.undo);
@@ -428,8 +436,10 @@ export class CanvasSystem {
     const drawingId = this.interaction.getState().selectedDrawingId;
     const drawing = drawingId ? this.store.getDrawing(drawingId) : null;
     if (!drawingId || !drawing) return;
-    if (mode === "move") this.record("PLAYER_MOVED_DRAWING", drawingId, { revision: drawing.revision });
-    else this.record("PLAYER_SCALED_DRAWING", drawingId, { factor: drawing.transform.scale, revision: drawing.revision });
+    if (mode === "move") {
+      this.record("PLAYER_MOVED_DRAWING", drawingId, { revision: drawing.revision });
+      this.options.onPlayerMovedDrawing?.(drawing);
+    } else this.record("PLAYER_SCALED_DRAWING", drawingId, { factor: drawing.transform.scale, revision: drawing.revision });
     this.render();
     this.publishFacts();
   }

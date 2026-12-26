@@ -8,6 +8,7 @@ export interface CharacterControllerOptions {
   getCurrentPhase: () => PhaseId;
   getDrawings: () => readonly DrawingObject[];
   onStatus: (message: string) => void;
+  onActionStarted?: (action: CharacterActionId) => void;
   onCharacterDraw: (drawing: DrawingObject, points: readonly StrokePoint[], onProgress: (progress: number) => void) => Promise<boolean>;
   onActionFinished: () => void;
 }
@@ -56,6 +57,7 @@ export class CharacterController {
       const token = this.actionToken;
       this.pendingAction = queued;
       this.isActing = true;
+      this.options.onActionStarted?.(queued.intent.action);
       await new Promise<void>((resolve) => {
         this.resolveAction = resolve;
         this.actionTimer = setTimeout(() => {

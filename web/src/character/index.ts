@@ -4,5 +4,7 @@ export { CharacterController } from "./CharacterController.js";
 export { ActionQueue } from "./ActionQueue.js";
 export type { CharacterControllerOptions } from "./CharacterController.js";
 export { CharacterVisual } from "./CharacterVisual.js";
-export * from "./CharacterDrawingPlan.js";
 export type { CharacterVisualState } from "./CharacterVisual.js";
+export { CharacterStagePerformance } from "./CharacterStagePerformance.js";
+export type { CharacterPerformanceScene } from "./CharacterStagePerformance.js";
+export * from "./CharacterDrawingPlan.js";

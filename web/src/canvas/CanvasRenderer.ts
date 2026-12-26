@@ -1,4 +1,5 @@
 import { CANVAS_CONFIG } from "./CanvasConfig.js";
+import { WARM_PAPER_IMAGE } from "../assets/index.js";
 import { getDrawingBounds, getSelectionBounds, getSelectionHandles } from "./DrawingGeometry.js";
 import type { DrawingObject, Stroke } from "../shared/contracts.js";
 const SELECTION_COLOR = "#6f8ca0";
@@ -61,6 +62,7 @@ export class CanvasRenderer {
     ctx.clearRect(0, 0, width, height);
     ctx.fillStyle = PAPER_COLOR;
     ctx.fillRect(0, 0, width, height);
+    WARM_PAPER_IMAGE.draw(ctx, width, height);
   }
 
   private drawStrokeLayer(
