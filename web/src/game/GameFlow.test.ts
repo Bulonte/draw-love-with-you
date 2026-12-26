@@ -1,40 +1,75 @@
+import { describe, expect, it } from "vitest";
 import { EventRecorder } from "../memory/index.js";
-import { PHASE_IDS } from "../shared/contracts.js";
+import { PHASE_IDS, type EventType } from "../shared/contracts.js";
 import { GameFlow } from "./GameFlow.js";
 import { PhaseStateMachine } from "./PhaseStateMachine.js";
+import { createPhaseHandlers } from "./PhaseExperience.js";
 
-function createFlow(): GameFlow {
-  return new GameFlow({
-    phaseStateMachine: new PhaseStateMachine(),
-    eventRecorder: new EventRecorder(),
-    onPhaseChanged: () => {},
-  });
-}
-
-function assert(condition: boolean, message: string): void {
-  if (!condition) throw new Error(message);
-}
-
-export function verifyGameFlow(): void {
-  const flow = createFlow();
-  assert(flow.advance("continue") === null, "advance before start must do nothing");
-  flow.start();
-  assert(flow.advance("continue") === "MEET", "BOOT must advance to MEET");
-  assert(flow.start() === "MEET", "repeated start must preserve current phase");
-  assert(flow.getEvents().length === 4, "start and one advance must emit four events");
-
-  const completeFlow = createFlow();
-  completeFlow.start();
-  for (const phase of PHASE_IDS.slice(1)) {
-    assert(completeFlow.getNextPhase() === phase, `expected next phase ${phase}`);
-    assert(completeFlow.advance("continue") === phase, `expected to enter ${phase}`);
+function setup() {
+  const recorder = new EventRecorder();
+  const flow = new GameFlow({ phaseStateMachine: new PhaseStateMachine(createPhaseHandlers()), eventRecorder: recorder, onPhaseChanged: () => {} });
+  function emit(type: EventType, payload: Record<string, unknown> = {}) {
+    const event = recorder.record({ type, phase_id: flow.getCurrentPhase()!, drawing_id: "d", payload });
+    flow.handleEvent(event);
+    return event;
   }
-  assert(!completeFlow.canAdvance(), "DONE must disable advance");
-  assert(completeFlow.advance("continue") === null, "DONE must not advance");
-  const events = completeFlow.getEvents();
-  assert(events[0]?.type === "SESSION_STARTED" && events[0].phase_id === "BOOT", "session must start at BOOT");
-  assert(events.filter((event) => event.type === "PHASE_ENTERED").length === PHASE_IDS.length,
-    "every phase must emit PHASE_ENTERED");
-  assert(events.filter((event) => event.type === "PHASE_COMPLETED").length === PHASE_IDS.length - 1,
-    "each phase before DONE must emit PHASE_COMPLETED");
+  const complete = (action: string, revision = 1) => emit("CHARACTER_ACTION_RESOLVED", { result: "completed", action, revision });
+  return { flow, emit, complete };
 }
+
+describe("GameFlow", () => {
+  it("consumes real recorded evidence in order, including deferred end", () => {
+    const { flow, emit, complete } = setup();
+    expect(flow.update(0)).toBeNull();
+    flow.start();
+    expect(flow.update(0)).toBe("MEET");
+    expect(flow.start()).toBe("MEET");
+    expect(flow.getEvents()).toHaveLength(4);
+    complete("LOOK_AT_POINTER");
+    complete("INVITE_PLAYER");
+    emit("PLAYER_SUBMITTED_DRAWING", { revision: 1 });
+    expect(flow.getCurrentPhase()).toBe("IDENTITY");
+    const old = complete("TRY_USE_DRAWING");
+    expect(flow.handleEvent(old)).toBeNull();
+    expect(flow.getCurrentPhase()).toBe("GIFT_MISUNDERSTANDING");
+    emit("PLAYER_SUBMITTED_DRAWING", { revision: 1 });
+    complete("TRY_USE_DRAWING");
+    complete("HESITATE");
+    emit("CHARACTER_INVITED_PLAYER");
+    emit("PLAYER_SUBMITTED_DRAWING", { revision: 1 });
+    complete("TRY_USE_DRAWING");
+    expect(flow.update(3600000)).toBeNull();
+    emit("CHARACTER_INVITED_PLAYER", { response: "accepted" });
+    expect(flow.getCurrentPhase()).toBe("FREE_PAUSE");
+    complete("SIT_WITH_PLAYER");
+    complete("SIT_WITH_PLAYER");
+    complete("SIT_WITH_PLAYER");
+    expect(flow.getCurrentPhase()).toBe("ENDING");
+    flow.setInteractionState({ playerDrawing: true, characterBusy: false });
+    const end = emit("PLAYER_ENDED_SESSION");
+    expect(flow.update(3600000)).toBeNull();
+    flow.setInteractionState({ playerDrawing: false, characterBusy: false });
+    expect(flow.update(0)).toBe("DONE");
+    expect(flow.handleEvent(end)).toBeNull();
+    expect(flow.canAdvance()).toBe(false);
+    const events = flow.getEvents();
+    expect(events[0]).toMatchObject({ type: "SESSION_STARTED", phase_id: "BOOT" });
+    expect(events.filter(e => e.type === "PHASE_ENTERED").map(e => e.phase_id)).toEqual(PHASE_IDS);
+    const exits = events.filter(e => e.type === "PHASE_COMPLETED");
+    expect(exits.map(e => e.phase_id)).toEqual(PHASE_IDS.slice(0, -1));
+    for (const exit of exits) expect(exit.payload.evidence_event_ids).not.toEqual([]);
+  });
+
+  it("rejects interrupted and stale responses after a new drawing revision", () => {
+    const { flow, emit, complete } = setup();
+    flow.start(); flow.update(0); complete("LOOK_AT_POINTER");
+    emit("PLAYER_SUBMITTED_DRAWING", { revision: 1 });
+    emit("CHARACTER_ACTION_RESOLVED", { action: "TRY_USE_DRAWING", result: "interrupted" });
+    emit("PLAYER_STARTED_DRAWING");
+    emit("PLAYER_SUBMITTED_DRAWING", { revision: 2 });
+    complete("TRY_USE_DRAWING", 1);
+    expect(flow.getCurrentPhase()).toBe("IDENTITY");
+    complete("TRY_USE_DRAWING", 2);
+    expect(flow.getCurrentPhase()).toBe("GIFT_MISUNDERSTANDING");
+  });
+});

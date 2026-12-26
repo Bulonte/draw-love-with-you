@@ -31,6 +31,15 @@ export class CharacterDrawingOps {
     this.characterStrokeResolve = null;
   }
 
+  public async drawSeed(points: readonly StrokePoint[]): Promise<DrawingObject | null> {
+    if (points.length < 2 || this.deps.isPlayerDrawing() || this.characterStrokeFrame !== null) return null;
+    const stroke = this.deps.store.addStroke({ owner: "character", createdAtMs: this.deps.elapsedMs(), color: "blue-gray", width: 0.004, points: [{ ...points[0] }] });
+    const completed = await this.animateStroke(stroke.stroke_id, points, () => undefined);
+    const drawing = this.deps.store.getDrawing(stroke.group_id);
+    this.deps.publishFacts();
+    return completed ? drawing : null;
+  }
+
   public async drawResponse(
     drawingId: string,
     points: readonly StrokePoint[],
@@ -39,16 +48,13 @@ export class CharacterDrawingOps {
     if (points.length < 2 || this.deps.isPlayerDrawing() || this.characterStrokeFrame !== null) return false;
     const drawing = this.deps.store.getDrawing(drawingId);
     if (!drawing || drawing.visibility !== "visible") return false;
+    const stroke = this.deps.store.addStroke({ owner: "character", drawingId, createdAtMs: this.deps.elapsedMs(), color: "blue-gray", width: 0.004, points: [{ ...points[0] }] });
+    return this.animateStroke(stroke.stroke_id, points, onProgress);
+  }
+
+  private animateStroke(strokeId: string, points: readonly StrokePoint[], onProgress: (progress: number) => void): Promise<boolean> {
     const startedAt = performance.now();
     this.characterStrokeCancelled = false;
-    const stroke = this.deps.store.addStroke({
-      owner: "character",
-      drawingId,
-      createdAtMs: this.deps.elapsedMs(),
-      color: "blue-gray",
-      width: 0.004,
-      points: [{ ...points[0] }],
-    });
     return new Promise((resolve) => {
       this.characterStrokeResolve = resolve;
       let nextPoint = 1;
@@ -64,7 +70,7 @@ export class CharacterDrawingOps {
         while (nextPoint < targetCount) {
           const sourcePoint = points[nextPoint];
           if (sourcePoint) {
-            this.deps.store.appendPoint(stroke.stroke_id, { ...sourcePoint, t: Math.max(0, Math.round(time - startedAt)) });
+            this.deps.store.appendPoint(strokeId, { ...sourcePoint, t: Math.max(0, Math.round(time - startedAt)) });
           }
           nextPoint += 1;
         }
@@ -81,6 +87,14 @@ export class CharacterDrawingOps {
       };
       this.characterStrokeFrame = requestAnimationFrame(drawFrame);
     });
+  }
+
+  public getUnfinishedSeedPoints(): StrokePoint[] {
+    return [
+      { x: 0.42, y: 0.48, t: 0 }, { x: 0.44, y: 0.45, t: 90 }, { x: 0.48, y: 0.44, t: 180 },
+      { x: 0.52, y: 0.45, t: 270 }, { x: 0.54, y: 0.49, t: 360 }, { x: 0.52, y: 0.53, t: 450 },
+      { x: 0.48, y: 0.54, t: 540 },
+    ];
   }
 
   public accept(drawingId?: string): DrawingObject | null {

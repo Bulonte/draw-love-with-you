@@ -14,10 +14,12 @@ export interface PhaseHandler {
   handleEvent(event: GameEvent): PhaseComplete | null;
   exit(next: PhaseId): void;
   consumeCompletion?(): PhaseComplete | null;
+  requestCompletion?(reason: string): void;
 }
 
 export class PhaseStateMachine {
   private current: PhaseId | null = null;
+  private phaseInstanceId = 0;
   private readonly context: GameContext = { currentPhase: "BOOT" };
 
   public constructor(private readonly handlers: Partial<Record<PhaseId, PhaseHandler>> = {}) {}
@@ -27,8 +29,17 @@ export class PhaseStateMachine {
     if (phase !== expected) throw new Error(`Invalid phase transition: ${this.current} -> ${phase}`);
     if (this.current) this.handlers[this.current]?.exit(phase);
     this.current = phase;
+    this.phaseInstanceId += 1;
     this.context.currentPhase = phase;
     this.handlers[phase]?.enter(this.context);
+  }
+
+  public requestCompletion(reason: string): PhaseComplete | null {
+    if (!this.current || (this.current !== "ENDING" && this.current !== "FREE_PAUSE")) return null;
+    const handler = this.handlers[this.current];
+    if (!handler) return null;
+    handler.requestCompletion?.(reason);
+    return handler.consumeCompletion?.() ?? null;
   }
 
   public update(deltaTimeMs: number): PhaseComplete | null {
@@ -38,6 +49,8 @@ export class PhaseStateMachine {
     handler.update(deltaTimeMs);
     return handler.consumeCompletion?.() ?? null;
   }
+
+  public getPhaseInstanceId(): number { return this.phaseInstanceId; }
 
   public handleEvent(event: GameEvent): PhaseComplete | null {
     if (!this.current || event.phase_id !== this.current) return null;

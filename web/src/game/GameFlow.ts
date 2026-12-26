@@ -1,6 +1,7 @@
 import { PHASE_IDS, type GameEvent, type PhaseId } from "../shared/contracts.js";
 import type { EventRecorder } from "../memory/index.js";
 import { PhaseStateMachine } from "./PhaseStateMachine.js";
+import { PhaseCompletionEvaluator, RuleBasedTransitionPolicy, type PhaseSnapshot } from "./PhaseCompletionEvaluator.js";
 
 export const PHASE_SEQUENCE: readonly PhaseId[] = PHASE_IDS;
 
@@ -12,6 +13,10 @@ export interface GameFlowOptions {
 
 export class GameFlow {
   private currentIndex = -1;
+  private readonly evaluator = new PhaseCompletionEvaluator();
+  private readonly transitionPolicy = new RuleBasedTransitionPolicy();
+  private playerDrawing = false;
+  private characterBusy = false;
 
   public constructor(private readonly options: GameFlowOptions) {}
 
@@ -20,7 +25,7 @@ export class GameFlow {
     return this.enterAt(0, "session_started");
   }
 
-  public advance(reason: string): PhaseId | null {
+  private advance(reason: string, evidenceEventIds: string[]): PhaseId | null {
     if (this.currentIndex < 0 || this.currentIndex >= PHASE_SEQUENCE.length - 1) return null;
     const nextIndex = this.currentIndex + 1;
     const nextPhase = PHASE_SEQUENCE[nextIndex];
@@ -30,7 +35,7 @@ export class GameFlow {
     this.options.eventRecorder.record({
       type: "PHASE_COMPLETED",
       phase_id: currentPhase,
-      payload: { reason },
+      payload: { reason, evidence_event_ids: evidenceEventIds },
     });
     return this.enterAt(nextIndex, "sequential_advance");
   }
@@ -44,14 +49,37 @@ export class GameFlow {
     return PHASE_SEQUENCE[this.currentIndex + 1] ?? null;
   }
 
+  public setInteractionState(state: { playerDrawing: boolean; characterBusy: boolean }): void {
+    this.playerDrawing = state.playerDrawing;
+    this.characterBusy = state.characterBusy;
+  }
+
   public handleEvent(event: GameEvent): PhaseId | null {
-    const completion = this.options.phaseStateMachine.handleEvent(event);
-    return completion ? this.advance(completion.reason) : null;
+    if (event.phase_id !== this.getCurrentPhase()) return null;
+    this.options.phaseStateMachine.handleEvent(event);
+    return this.evaluateCurrent();
+  }
+
+  private evaluateCurrent(): PhaseId | null {
+    const phase = this.getCurrentPhase();
+    if (!phase) return null;
+    const snapshot: PhaseSnapshot = {
+      phase,
+      phaseInstanceId: this.options.phaseStateMachine.getPhaseInstanceId(),
+      playerDrawing: this.playerDrawing,
+      characterBusy: this.characterBusy,
+      events: this.getEvents(),
+      nextPhase: this.getNextPhase(),
+    };
+    const evaluation = this.evaluator.evaluate(snapshot);
+    const proposal = this.transitionPolicy.propose(snapshot, evaluation);
+    if (!proposal || proposal.from !== this.getCurrentPhase() || proposal.phaseInstanceId !== this.options.phaseStateMachine.getPhaseInstanceId() || proposal.to !== this.getNextPhase() || this.playerDrawing || this.characterBusy) return null;
+    return this.advance(proposal.reason, proposal.evidenceEventIds);
   }
 
   public update(deltaTimeMs: number): PhaseId | null {
-    const completion = this.options.phaseStateMachine.update(deltaTimeMs);
-    return completion ? this.advance(completion.reason) : null;
+    this.options.phaseStateMachine.update(deltaTimeMs);
+    return this.evaluateCurrent();
   }
 
   public canAdvance(): boolean {

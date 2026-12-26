@@ -17,7 +17,14 @@ const ACTION_MESSAGES: Partial<Record<CharacterActionId, string>> = {
   TRY_USE_DRAWING: "小家伙试着用自己的笔回应这张画。", HESITATE: "小家伙停顿了一下。", WAIT_FOR_PLAYER: "小家伙安静地等着。",
 };
 
-interface PendingAction { intent: ActionIntent; phase: PhaseId; revision: number | null; }
+export type ActionResolution = "completed" | "interrupted" | "failed";
+
+interface PendingAction {
+  actionId: string;
+  intent: ActionIntent;
+  phase: PhaseId;
+  revision: number | null;
+}
 
 export class CharacterController {
   private readonly executor: ActionExecutor;
@@ -26,7 +33,9 @@ export class CharacterController {
   private resolveAction: (() => void) | null = null;
   private isActing = false;
   private actionToken = 0;
+  private nextActionNumber = 1;
   private pendingAction: PendingAction | null = null;
+  private readonly unsettled = new Map<string, PendingAction>();
 
   public constructor(private readonly options: CharacterControllerOptions) {
     this.executor = new ActionExecutor({ getCurrentPhase: options.getCurrentPhase, getDrawing: (id) => this.findDrawing(id), onAction: (action, drawing) => this.applyAction(action, drawing) });
@@ -36,14 +45,27 @@ export class CharacterController {
     if (!this.executor.isValidIntent(intent) || !intent.interruptible) return false;
     const drawing = intent.target_drawing_id ? this.findDrawing(intent.target_drawing_id) : null;
     if (intent.target_drawing_id && !drawing) return false;
-    const item: PendingAction = { intent: { ...intent }, phase: this.options.getCurrentPhase(), revision: drawing?.revision ?? null };
+    const item: PendingAction = {
+      actionId: `action-${this.nextActionNumber++}`,
+      intent: { ...intent },
+      phase: this.options.getCurrentPhase(),
+      revision: drawing?.revision ?? null,
+    };
+    this.unsettled.set(item.actionId, item);
     this.queue.enqueue(item, async (queued) => {
+      const token = this.actionToken;
       this.pendingAction = queued;
       this.isActing = true;
       await new Promise<void>((resolve) => {
         this.resolveAction = resolve;
-        this.actionTimer = setTimeout(() => { void this.completeAction().finally(() => { this.resolveAction = null; resolve(); }); }, queued.intent.duration_ms);
+        this.actionTimer = setTimeout(() => {
+          void this.completeAction().finally(() => {
+            if (this.resolveAction === resolve) this.resolveAction = null;
+            resolve();
+          });
+        }, queued.intent.duration_ms);
       });
+      if (token === this.actionToken) this.options.onActionFinished();
     });
     return true;
   }
@@ -57,6 +79,9 @@ export class CharacterController {
     this.actionTimer = null;
     this.pendingAction = null;
     this.isActing = false;
+    for (const pending of this.unsettled.values()) {
+      this.resolveActionOnce(pending, "interrupted", "PLAYER_STARTED_DRAWING");
+    }
     this.resolveAction?.();
     this.resolveAction = null;
     this.options.onActionFinished();
@@ -69,19 +94,52 @@ export class CharacterController {
     this.pendingAction = null;
     if (!pending) return;
     const drawing = pending.intent.target_drawing_id ? this.findDrawing(pending.intent.target_drawing_id) : null;
-    if (!this.executor.execute(pending.intent, pending.phase, pending.revision)) { this.finishAction(); return; }
+    if (!this.executor.execute(pending.intent, pending.phase, pending.revision)) {
+      this.resolveActionOnce(pending, "failed", "VALIDATION_REJECTED");
+      this.finishAction();
+      return;
+    }
     if (pending.intent.action === "TRY_USE_DRAWING" && drawing) {
       try {
         const completed = await this.options.onCharacterDraw(drawing, this.createResponsePoints(drawing), (progress) => {
           if (token === this.actionToken) this.options.onStatus(`小家伙正在画回应（${Math.round(progress * 100)}%）……`);
         });
-        if (token === this.actionToken && completed) this.recordTriedDrawing(drawing);
-      } catch { this.options.onStatus("小家伙的笔停了下来。你可以接着画，或让纸面安静一会儿。"); }
+        const current = this.findDrawing(drawing.drawing_id);
+        if (token === this.actionToken && completed && current?.visibility === "visible" && this.options.getCurrentPhase() === pending.phase) {
+          this.recordTriedDrawing(drawing);
+          this.resolveActionOnce(pending, "completed", "DRAWING_RESPONSE_FINISHED");
+        } else if (token === this.actionToken) {
+          this.resolveActionOnce(pending, "failed", "DRAWING_RESPONSE_FAILED");
+        }
+      } catch {
+        if (token !== this.actionToken) return;
+        this.options.onStatus("小家伙的笔停了下来。你可以接着画，或让纸面安静一会儿。");
+        if (token === this.actionToken) this.resolveActionOnce(pending, "failed", "DRAWING_RESPONSE_FAILED");
+      }
+    } else if (token === this.actionToken) {
+      this.resolveActionOnce(pending, "completed", "ACTION_FINISHED");
     }
     if (token === this.actionToken) this.finishAction();
   }
 
-  private finishAction(): void { this.isActing = false; this.options.onActionFinished(); }
+  private finishAction(): void { this.isActing = false; }
+
+  private resolveActionOnce(action: PendingAction, result: ActionResolution, reason: string): void {
+    if (!this.unsettled.delete(action.actionId)) return;
+    const drawingId = action.intent.target_drawing_id;
+    this.options.eventRecorder.record({
+      type: "CHARACTER_ACTION_RESOLVED",
+      phase_id: action.phase,
+      ...(drawingId ? { drawing_id: drawingId } : {}),
+      payload: {
+        action_id: action.actionId,
+        action: action.intent.action,
+        result,
+        reason,
+        revision: action.revision,
+      },
+    });
+  }
 
   private applyAction(action: CharacterActionId, drawing: DrawingObject | null): void {
     this.options.onStatus(ACTION_MESSAGES[action] ?? "小家伙做出了一个小动作。");
