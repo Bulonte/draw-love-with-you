@@ -69,11 +69,15 @@ func main() {
 		log.Print("no usable web/dist/index.html; serving API only")
 	}
 
+	writeTimeout := config.RequestTimeout
+	if config.DrawingPlanTimeout > writeTimeout {
+		writeTimeout = config.DrawingPlanTimeout
+	}
 	httpServer := &http.Server{
 		Handler:           server.New(config, frontend).Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       config.RequestTimeout,
-		WriteTimeout:      config.RequestTimeout,
+		WriteTimeout:      writeTimeout,
 		IdleTimeout:       60 * time.Second,
 	}
 

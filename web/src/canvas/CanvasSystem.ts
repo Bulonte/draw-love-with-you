@@ -217,8 +217,12 @@ export class CanvasSystem {
   }
 
   public declineCharacterDrawing(): boolean {
-    if (this.options.getCurrentPhase() !== "CO_CREATION") return false;
+    const phase = this.options.getCurrentPhase();
     const drawing = this.getDrawings().slice().reverse().find((item) => item.owner === "character" && item.visibility === "visible");
+    // ADR-0001 addendum: allowed in CO_CREATION and in the gift waiting window (a visible character
+    // drawing exists in GIFT_MISUNDERSTANDING / FREE_PAUSE). The event still means "leave it as is".
+    const giftWaitingWindow = (phase === "GIFT_MISUNDERSTANDING" || phase === "FREE_PAUSE") && drawing !== undefined;
+    if (phase !== "CO_CREATION" && !giftWaitingWindow) return false;
     this.record("PLAYER_DECLINED_CHARACTER_DRAWING", drawing?.drawing_id ?? "", { response: "leave_as_is" });
     this.publishFacts();
     return true;

@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"time"
 	"unicode/utf8"
 )
 
@@ -100,7 +99,11 @@ func (server *Server) handleDrawingPlan(writer http.ResponseWriter, request *htt
 		writeError(writer, http.StatusServiceUnavailable, "AI_UNAVAILABLE", "Live drawing plan service is unavailable", payload.RequestID)
 		return
 	}
-	ctx, cancel := context.WithTimeout(request.Context(), 30*time.Second)
+	ctx := request.Context()
+	cancel := func() {}
+	if server.drawingPlanTimeout > 0 {
+		ctx, cancel = context.WithTimeout(ctx, server.drawingPlanTimeout)
+	}
 	defer cancel()
 	response, err := planner.DrawingPlan(ctx, payload)
 	if err != nil {

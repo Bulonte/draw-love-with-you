@@ -141,7 +141,8 @@ export class HttpAiClient implements AiClient {
     if (!response.ok) throw new Error(`Health HTTP ${response.status}`);
     const value: unknown = await response.json();
     if (!isRecord(value) || (value.mode !== "live" && value.mode !== "demo") || typeof value.ai_available !== "boolean") throw new AnalyzeValidationError("health 响应无效");
-    return { mode: value.mode, ai_available: value.ai_available };
+    const reactionMode = value.reaction_mode === "legacy" ? "legacy" : value.reaction_mode === "directed" ? "directed" : undefined;
+    return { mode: value.mode, ai_available: value.ai_available, ...(reactionMode ? { reaction_mode: reactionMode } : {}) };
   }
 
   public async setMode(mode: AiMode, signal?: AbortSignal): Promise<AiMode> {

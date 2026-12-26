@@ -1,0 +1,133 @@
+import type { MotifDef } from "./types.js";
+import { BG, GS, VARIANTS_2, VARIANTS_3, circle, stroke } from "./helpers.js";
+
+export const OBJECT_MOTIFS: readonly MotifDef[] = [
+  {
+    id: "path",
+    category: "object",
+    size: { w: 0.22, h: 0.22 },
+    anchor: "bottom-center",
+    relations: ["below", "left", "right"],
+    variants: VARIANTS_2,
+    strokes: [
+      stroke(1, 0.005, BG, [[0.2, 0.95], [0.4, 0.4]]),
+      stroke(2, 0.005, BG, [[0.8, 0.95], [0.6, 0.4]]),
+      stroke(3, 0.004, GS, [[0.47, 0.86], [0.53, 0.86]]),
+      stroke(4, 0.004, GS, [[0.48, 0.68], [0.52, 0.68]]),
+      stroke(5, 0.004, GS, [[0.49, 0.52], [0.51, 0.52]]),
+    ],
+  },
+  {
+    id: "car",
+    category: "object",
+    size: { w: 0.24, h: 0.14 },
+    anchor: "bottom-center",
+    relations: ["below", "left", "right"],
+    variants: VARIANTS_2,
+    strokes: [
+      stroke(1, 0.005, BG, [[0.12, 0.68], [0.14, 0.52], [0.3, 0.5], [0.4, 0.32], [0.62, 0.32], [0.72, 0.5], [0.88, 0.52], [0.88, 0.68], [0.12, 0.68]]),
+      stroke(2, 0.0045, GS, [[0.42, 0.5], [0.44, 0.38], [0.6, 0.38], [0.66, 0.5], [0.42, 0.5]]),
+      stroke(3, 0.005, BG, circle(0.3, 0.72, 0.1, 0.1, 10)),
+      stroke(4, 0.005, BG, circle(0.7, 0.72, 0.1, 0.1, 10)),
+    ],
+  },
+  {
+    id: "house",
+    category: "object",
+    size: { w: 0.26, h: 0.24 },
+    anchor: "bottom-center",
+    relations: ["left", "right", "below"],
+    variants: VARIANTS_2,
+    strokes: [
+      stroke(1, 0.005, BG, [[0.1, 0.42], [0.5, 0.1], [0.9, 0.42]]),
+      stroke(2, 0.005, BG, [[0.18, 0.42], [0.18, 0.9], [0.82, 0.9], [0.82, 0.42]]),
+      stroke(3, 0.005, BG, [[0.42, 0.9], [0.42, 0.62], [0.58, 0.62], [0.58, 0.9]]),
+      stroke(4, 0.0045, GS, [[0.64, 0.52], [0.76, 0.52], [0.76, 0.68], [0.64, 0.68], [0.64, 0.52]]),
+    ],
+  },
+  {
+    id: "window",
+    category: "object",
+    size: { w: 0.14, h: 0.14 },
+    anchor: "center",
+    relations: ["inside", "on", "right", "left"],
+    variants: VARIANTS_2,
+    strokes: [
+      stroke(1, 0.005, BG, [[0.12, 0.12], [0.88, 0.12], [0.88, 0.88], [0.12, 0.88], [0.12, 0.12]]),
+      stroke(2, 0.0045, GS, [[0.5, 0.12], [0.5, 0.88]]),
+      stroke(3, 0.0045, GS, [[0.12, 0.5], [0.88, 0.5]]),
+    ],
+  },
+  {
+    id: "door",
+    category: "object",
+    size: { w: 0.14, h: 0.2 },
+    anchor: "bottom-center",
+    relations: ["inside", "on", "right", "left"],
+    variants: VARIANTS_2,
+    strokes: [
+      stroke(1, 0.005, BG, [[0.18, 0.95], [0.18, 0.12], [0.82, 0.12], [0.82, 0.95]]),
+      stroke(2, 0.0045, GS, [[0.68, 0.56], [0.72, 0.56], [0.72, 0.6], [0.68, 0.6], [0.68, 0.56]]),
+    ],
+  },
+  {
+    id: "hat",
+    category: "object",
+    size: { w: 0.22, h: 0.14 },
+    anchor: "bottom-center",
+    relations: ["on", "above"],
+    variants: VARIANTS_3,
+    strokes: [
+      stroke(1, 0.005, BG, [[0.06, 0.78], [0.5, 0.72], [0.94, 0.78], [0.72, 0.88], [0.28, 0.88], [0.06, 0.78]]),
+      stroke(2, 0.005, BG, [[0.24, 0.78], [0.3, 0.24], [0.7, 0.24], [0.76, 0.78]]),
+      stroke(3, 0.004, GS, [[0.26, 0.66], [0.74, 0.66]]),
+    ],
+  },
+  {
+    id: "band",
+    category: "object",
+    size: { w: 0.16, h: 0.08 },
+    anchor: "center",
+    relations: ["on", "inside"],
+    variants: VARIANTS_2,
+    strokes: [
+      stroke(1, 0.0045, GS, [[0.08, 0.5], [0.92, 0.5]]),
+      stroke(2, 0.0045, GS, [[0.08, 0.36], [0.92, 0.36]]),
+    ],
+  },
+  {
+    id: "balloon",
+    category: "object",
+    size: { w: 0.16, h: 0.26 },
+    anchor: "bottom-center",
+    relations: ["above", "right", "left"],
+    variants: VARIANTS_2,
+    strokes: [
+      stroke(1, 0.005, BG, circle(0.5, 0.34, 0.3, 0.3, 12)),
+      stroke(2, 0.005, BG, [[0.5, 0.64], [0.5, 0.68], [0.48, 0.96]]),
+    ],
+  },
+  {
+    id: "heart",
+    category: "mark",
+    size: { w: 0.18, h: 0.16 },
+    anchor: "center",
+    relations: ["above", "right", "left", "below"],
+    variants: VARIANTS_2,
+    strokes: [
+      stroke(1, 0.005, BG, [[0.5, 0.88], [0.24, 0.62], [0.12, 0.4], [0.18, 0.22], [0.34, 0.18], [0.5, 0.36], [0.66, 0.18], [0.82, 0.22], [0.88, 0.4], [0.76, 0.62], [0.5, 0.88]]),
+    ],
+  },
+  {
+    id: "question-mark",
+    category: "mark",
+    size: { w: 0.14, h: 0.22 },
+    anchor: "center",
+    relations: ["above", "right", "left"],
+    variants: VARIANTS_2,
+    strokes: [
+      stroke(1, 0.005, BG, [[0.26, 0.22], [0.4, 0.08], [0.66, 0.12], [0.74, 0.32], [0.6, 0.5], [0.48, 0.62], [0.48, 0.74]]),
+      stroke(2, 0.005, GS, [[0.46, 0.9], [0.5, 0.9], [0.5, 0.94], [0.46, 0.94], [0.46, 0.9]]),
+    ],
+  },
+];

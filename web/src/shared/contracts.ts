@@ -147,4 +147,4 @@ export interface AnalyzeResponse {
 }
 
 export interface ApiError { code: string; message: string; request_id: string; }
-export interface HealthResponse { mode: AiMode; ai_available: boolean; }
+export interface HealthResponse { mode: AiMode; ai_available: boolean; reaction_mode?: "directed" | "legacy"; }

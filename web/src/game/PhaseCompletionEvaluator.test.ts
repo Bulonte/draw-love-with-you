@@ -14,9 +14,30 @@ function snapshot(phase: PhaseId, events: GameEvent[], overrides: Partial<PhaseS
 }
 
 describe("PhaseCompletionEvaluator", () => {
-  it("waits for both submission and completed response in IDENTITY", () => {
-    expect(evaluator.evaluate(snapshot("IDENTITY", [event("PLAYER_SUBMITTED_DRAWING", "IDENTITY")])).state).toBe("pending");
-    expect(evaluator.evaluate(snapshot("IDENTITY", [{ ...event("PLAYER_SUBMITTED_DRAWING", "IDENTITY", { revision: 1 }), drawing_id: "d" }, { ...event("CHARACTER_ACTION_RESOLVED", "IDENTITY", { action: "TRY_USE_DRAWING", revision: 1, result: "completed" }), drawing_id: "d" }])).state).toBe("ready");
+  it("waits for a completed response after submission in IDENTITY", () => {
+    const submitted = { ...event("PLAYER_SUBMITTED_DRAWING", "IDENTITY", { revision: 1 }), drawing_id: "d" };
+    expect(evaluator.evaluate(snapshot("IDENTITY", [submitted])).state).toBe("pending");
+    expect(evaluator.evaluate(snapshot("IDENTITY", [
+      submitted,
+      { ...event("CHARACTER_ACTION_RESOLVED", "IDENTITY", { action: "LOOK_AT_DRAWING", revision: 1, result: "completed" }), drawing_id: "d" },
+    ])).state).toBe("pending");
+    expect(evaluator.evaluate(snapshot("IDENTITY", [
+      submitted,
+      { ...event("CHARACTER_ACTION_RESOLVED", "IDENTITY", { action: "WAIT_FOR_PLAYER", result: "completed" }) },
+    ])).state).toBe("ready");
+    expect(evaluator.evaluate(snapshot("IDENTITY", [
+      submitted,
+      { ...event("CHARACTER_ACTION_RESOLVED", "IDENTITY", { action: "TRY_USE_DRAWING", revision: 1, result: "completed" }), drawing_id: "d" },
+    ])).state).toBe("ready");
+  });
+
+  it("does not let an old response close the latest IDENTITY submission", () => {
+    const oldSubmission = { ...event("PLAYER_SUBMITTED_DRAWING", "IDENTITY", { revision: 1 }), drawing_id: "d1" };
+    const oldResponse = { ...event("CHARACTER_ACTION_RESOLVED", "IDENTITY", { action: "TRY_USE_DRAWING", revision: 1, result: "completed" }), drawing_id: "d1" };
+    const latestSubmission = { ...event("PLAYER_SUBMITTED_DRAWING", "IDENTITY", { revision: 2 }), drawing_id: "d2" };
+    expect(evaluator.evaluate(snapshot("IDENTITY", [
+      oldSubmission, oldResponse, latestSubmission,
+    ])).state).toBe("pending");
   });
 
   it("defers a ready phase while the player draws", () => {

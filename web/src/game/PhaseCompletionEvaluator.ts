@@ -46,8 +46,11 @@ function evidenceFor(phase: PhaseId, events: readonly GameEvent[]): GameEvent[] 
     const invite = events.find(e => completed(e) && e.payload.action === "INVITE_PLAYER");
     return invite && events.indexOf(invite) < events.indexOf(company) ? [invite, company] : [];
   }
-  const response = after.find(e => completed(e) && e.payload.action === "TRY_USE_DRAWING" && latest.drawing_id &&
-    e.drawing_id === latest.drawing_id && typeof latest.payload.revision === "number" && e.payload.revision === latest.payload.revision);
+  const response = after.find(e => completed(e) && (
+    (e.payload.action === "TRY_USE_DRAWING" && latest.drawing_id &&
+      e.drawing_id === latest.drawing_id && typeof latest.payload.revision === "number" && e.payload.revision === latest.payload.revision) ||
+    (phase === "IDENTITY" && ["WAIT_FOR_PLAYER", "SIT_WITH_PLAYER"].includes(String(e.payload.action)))
+  ));
   const finish = response ?? (phase === "IDENTITY" && after.some(e => e.type === "CHARACTER_ACTION_RESOLVED" &&
     e.payload.action === "TRY_USE_DRAWING" && e.payload.result === "failed" && e.drawing_id === latest.drawing_id &&
     e.payload.revision === latest.payload.revision && company && after.indexOf(e) < after.indexOf(company)) ? company : undefined);

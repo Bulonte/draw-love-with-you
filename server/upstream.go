@@ -93,7 +93,11 @@ func (upstream *jsonUpstreamClient) DrawingPlan(ctx context.Context, request dra
 	if err != nil {
 		return drawingPlanResponse{}, fmt.Errorf("encode drawing plan request: %w", err)
 	}
-	callCtx, cancel := context.WithTimeout(ctx, upstream.timeout)
+	callCtx := ctx
+	cancel := func() {}
+	if upstream.timeout > 0 {
+		callCtx, cancel = context.WithTimeout(ctx, upstream.timeout)
+	}
 	defer cancel()
 	httpRequest, err := http.NewRequestWithContext(callCtx, http.MethodPost, upstream.config.Endpoint, strings.NewReader(string(body)))
 	if err != nil {
@@ -143,6 +147,110 @@ func (upstream *jsonUpstreamClient) DrawingPlan(ctx context.Context, request dra
 	return response, nil
 }
 
+func (upstream *jsonUpstreamClient) Reaction(ctx context.Context, request reactionRequest) (reactionResponse, error) {
+	body, err := json.Marshal(reactionCompletionRequest(request, upstream.config.Model))
+	if err != nil {
+		return reactionResponse{}, fmt.Errorf("encode reaction request: %w", err)
+	}
+	callCtx := ctx
+	cancel := func() {}
+	if upstream.timeout > 0 {
+		callCtx, cancel = context.WithTimeout(ctx, upstream.timeout)
+	}
+	defer cancel()
+	httpRequest, err := http.NewRequestWithContext(callCtx, http.MethodPost, upstream.config.Endpoint, strings.NewReader(string(body)))
+	if err != nil {
+		return reactionResponse{}, fmt.Errorf("create reaction request: %w", err)
+	}
+	httpRequest.Header.Set("Content-Type", "application/json")
+	credential := upstream.config.APIKey
+	if strings.EqualFold(upstream.config.keyHeaderName(), "Authorization") && !strings.Contains(credential, " ") {
+		credential = "Bearer " + credential
+	}
+	httpRequest.Header.Set(upstream.config.keyHeaderName(), credential)
+	httpResponse, err := upstream.client.Do(httpRequest)
+	if err != nil {
+		return reactionResponse{}, retryableUpstreamError{err: fmt.Errorf("upstream reaction call failed: %w", err)}
+	}
+	defer httpResponse.Body.Close()
+	if httpResponse.StatusCode != http.StatusOK {
+		snippet, _ := io.ReadAll(io.LimitReader(httpResponse.Body, 4096))
+		sanitized := strings.ReplaceAll(string(snippet), upstream.config.APIKey, "[REDACTED]")
+		log.Printf("upstream reaction rejected: status=%d body=%s", httpResponse.StatusCode, sanitized)
+		statusErr := fmt.Errorf("upstream reaction status %d", httpResponse.StatusCode)
+		if httpResponse.StatusCode >= 500 {
+			return reactionResponse{}, retryableUpstreamError{err: statusErr}
+		}
+		return reactionResponse{}, statusErr
+	}
+	raw, err := io.ReadAll(io.LimitReader(httpResponse.Body, maxUpstreamBodyBytes+1))
+	if err != nil || len(raw) > maxUpstreamBodyBytes {
+		return reactionResponse{}, retryableUpstreamError{err: fmt.Errorf("read upstream reaction response failed")}
+	}
+	var envelope struct {
+		Choices []struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		} `json:"choices"`
+	}
+	if json.Unmarshal(raw, &envelope) != nil || len(envelope.Choices) != 1 {
+		return reactionResponse{}, fmt.Errorf("decode upstream reaction completion failed")
+	}
+	content := stripJSONFence(envelope.Choices[0].Message.Content)
+	var response reactionResponse
+	decoder := json.NewDecoder(strings.NewReader(content))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&response) != nil || decoder.Decode(new(any)) != io.EOF {
+		return reactionResponse{}, fmt.Errorf("decode reaction failed")
+	}
+	return response, nil
+}
+
+func stripJSONFence(content string) string {
+	content = strings.TrimSpace(content)
+	content = strings.TrimSpace(strings.TrimPrefix(content, "```json"))
+	content = strings.TrimSpace(strings.TrimPrefix(content, "```"))
+	content = strings.TrimSpace(strings.TrimSuffix(content, "```"))
+	return content
+}
+
+func reactionCompletionRequest(request reactionRequest, model string) map[string]any {
+	allowed := map[string]any{
+		"allowed_decisions":       request.AllowedDecisions,
+		"allowed_motifs":          request.AllowedMotifs,
+		"allowed_relations":       request.AllowedRelations,
+		"allowed_recipes":         request.AllowedRecipes,
+		"allowed_emotions":        request.AllowedEmotions,
+		"allowed_motif_relations": request.AllowedMotifRelations,
+		"preferred_motif":         request.PreferredMotif,
+	}
+	contract := reactionResponse{
+		V: 1, RequestID: request.RequestID, SessionID: request.SessionID, PhaseID: request.PhaseID, DrawingID: request.DrawingID,
+		Revision: request.Revision, Decision: request.AllowedDecisions[0], Motif: request.AllowedMotifs[0],
+		Relation: request.AllowedRelations[0], Emotion: request.AllowedEmotions[0], PauseMS: 300,
+		Recipe: recipeForDecision[request.AllowedDecisions[0]], EvidenceEventIDs: request.EvidenceEventIDs[:1], Mode: reactionModeLive, Fallback: false,
+	}
+	userText := fmt.Sprintf(
+		"Request identity: %s\nMemory summary: %s\nDrawing summary: %s\nEvidence event IDs: %s\nAllowed choices: %s\nResponse contract example: %s",
+		mustJSON(map[string]any{"request_id": request.RequestID, "session_id": request.SessionID, "phase_id": request.PhaseID, "drawing_id": request.DrawingID, "revision": request.Revision}),
+		request.MemorySummary, request.DrawingSummary, mustJSON(request.EvidenceEventIDs), mustJSON(allowed), mustJSON(contract),
+	)
+	userContent := []any{map[string]string{"type": "text", "text": userText}}
+	if imageData, err := encodeUpstreamBase64(request.CanvasImageBase64); err == nil && imageData != "" {
+		userContent = append(userContent, map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:image/png;base64," + imageData}})
+	}
+	return map[string]any{
+		"model":           model,
+		"temperature":     0.7,
+		"response_format": map[string]string{"type": "json_object"},
+		"messages": []any{
+			map[string]string{"role": "system", "content": reactionSystemPrompt()},
+			map[string]any{"role": "user", "content": userContent},
+		},
+	}
+}
+
 func drawingPlanCompletionRequest(request drawingPlanRequest, model string) map[string]any {
 	contract := drawingPlanResponse{RequestID: request.RequestID, SessionID: request.SessionID, PhaseID: request.PhaseID, CanvasRevision: request.CanvasRevision, MemoryID: request.MemoryID, V: 1, ExpressionIntent: "remember_detail", EvidenceEventIDs: request.EvidenceEventIDs, Strokes: []plannedStroke{{ID: "stroke-1", Points: []plannedPoint{{X: .3, Y: .3, T: 0}, {X: .4, Y: .35, T: 200}, {X: .45, Y: .4, T: 400}}, Width: .004, Style: "blue-gray"}}, Performance: struct {
 		PauseMS int `json:"pause_ms"`
@@ -167,7 +275,11 @@ func (upstream *jsonUpstreamClient) Analyze(ctx context.Context, request analyze
 	if err != nil {
 		return analyzeResponse{}, fmt.Errorf("encode upstream request: %w", err)
 	}
-	callCtx, cancel := context.WithTimeout(ctx, upstream.timeout)
+	callCtx := ctx
+	cancel := func() {}
+	if upstream.timeout > 0 {
+		callCtx, cancel = context.WithTimeout(ctx, upstream.timeout)
+	}
 	defer cancel()
 
 	httpRequest, err := http.NewRequestWithContext(callCtx, http.MethodPost, upstream.config.Endpoint, strings.NewReader(string(body)))

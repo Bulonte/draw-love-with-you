@@ -1,11 +1,20 @@
 import { CanvasSystem } from "./canvas/index.js";
-import { CharacterController, CharacterStagePerformance, CharacterVisual, OFFLINE_PLAN_FIXTURES, validateCharacterDrawingPlan, type CharacterDrawingPlanIdentity, type CharacterPerformanceScene } from "./character/index.js";
-import { GameFlow, PhaseStateMachine, createPhaseHandlers, getPhaseCopy } from "./game/index.js";
-import { EventRecorder, MemoryBuilder, MemorySelector } from "./memory/index.js";
-import type { ActionIntent, DrawingObject, PhaseId } from "./shared/contracts.js";
+import {
+  CharacterController, CharacterStagePerformance, CharacterVisual, type CharacterDrawingPlan, type CharacterPerformanceScene,
+} from "./character/index.js";
+import { GameFlow, PhaseStateMachine, createPhaseHandlers, endingSummarySentence, getPhaseCopy } from "./game/index.js";
+import {
+  PHASE_BASELINES, RELATION_LABELS, RECIPE_BY_DECISION, buildReactionContext, choosePreferenceMotifs, deriveEmotionBaseline,
+  giftTier, motifLabel, sharedExperience, type ReactionContext, type ReactionDecision, type ReactionRecipeId,
+} from "./game/ReactionPolicy.js";
+import { OccupancyGrid, computeAnchor, displayBounds, displayStrokes, expandReactionToPlan, localReaction, localRequestId, placeMotif, summarizeDrawing, type DisplayPoint, type MotifPlacement, type Rect } from "./character/layout/index.js";
+import { getMotifDef } from "./character/motifs/index.js";
+import type { MotifRelation } from "./character/motifs/types.js";
+import { EventRecorder, MemoryBuilder, MemorySelector, memoryMotif } from "./memory/index.js";
+import type { ActionIntent, CharacterActionId, DrawingObject, Emotion, GameEvent, PhaseId } from "./shared/contracts.js";
 import { CHARACTER_ACTIONS } from "./shared/contracts.js";
-import { AudioCuePlayer } from "./audio/index.js";
-import { DrawingPlanClient, HttpAiClient, type AnalyzeResult } from "./ai/index.js";
+import { AudioCuePlayer, type AudioCue } from "./audio/index.js";
+import { HttpAiClient, ReactionClient, type AnalyzeResult, type ReactionClientInput } from "./ai/index.js";
 import { AiDebugPanel } from "./debug/AiDebugPanel.js";
 
 function requireElement<T extends HTMLElement>(id: string, ctor: new () => T): T {
@@ -50,8 +59,17 @@ const recalledMemoryIds = new Set<string>();
 let sessionNumber = 1;
 let activeAnalyze: AbortController | null = null;
 let analyzeGeneration = 0;
-let activePlanToken = 0;
-let nextPlanRequest = 1;
+let nextReactionRequest = 1;
+const sessionSeed = 7919 + 17;
+const preference = choosePreferenceMotifs(sessionSeed);
+const reactionClient = new ReactionClient();
+let reactionActive = false;
+let reactionToken = 0;
+let activeReaction: AbortController | null = null;
+let endingStarted = false;
+let endingTitleTimer: number | undefined;
+const pendingReactionEvents: GameEvent[] = [];
+const seenFactEventIds = new Set<string>();
 const aiDebug = new AiDebugPanel(() => ({ phase: gameFlow.getCurrentPhase() ?? "BOOT", drawings: canvasSystem?.getDrawings().map((drawing) => ({ drawing_id: drawing.drawing_id, revision: drawing.revision })) ?? [], events: eventRecorder.getEvents().map((event) => `${event.event_id} ${event.type}`) }));
 const aiStatus = document.createElement("p");
 aiStatus.className = "status";
@@ -59,7 +77,6 @@ aiStatus.setAttribute("aria-live", "polite");
 aiStatus.textContent = "AI 状态检查中……";
 status.insertAdjacentElement("afterend", aiStatus);
 let liveAiAvailable = false;
-const drawingPlanClient = new DrawingPlanClient({ timeoutMs: 35000 });
 const aiClient = new HttpAiClient({ onState: (state) => {
   liveAiAvailable = state.mode === "live" && !state.fallback;
   const modeLabel = state.mode === "demo" ? "演示模式" : "在线模式";
@@ -79,38 +96,17 @@ void aiClient.getHealth().then((health) => {
   aiDebug.updateMode("demo", true, "服务未连接");
 });
 
+/** Semantic hint only: the reaction itself is driven by performReaction (ReactionDecision pipeline). */
 function consumeAnalyzeResult(result: AnalyzeResult, generation: number, requestPhase: PhaseId, requestRevision: number, phaseInstance: number): void {
   const drawing = canvasSystem?.getDrawing(result.drawingId);
-  if (generation !== analyzeGeneration || phaseStateMachine.getPhaseInstanceId() !== phaseInstance || result.phaseId !== requestPhase || result.revision !== requestRevision) {
-    eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: gameFlow.getCurrentPhase() ?? "BOOT", drawing_id: result.drawingId, payload: { stale: true, request_id: result.requestId, revision: result.revision, reason: "request_generation_or_identity_changed" } });
-    processNewEvents();
-    return;
-  }
-  if (!drawing || gameFlow.getCurrentPhase() !== result.phaseId || drawing.revision !== result.revision || drawing.owner !== "player" || drawing.visibility !== "visible" || canvasSystem?.isDrawing() || characterController?.isBusy()) {
-    eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: gameFlow.getCurrentPhase() ?? "BOOT", drawing_id: result.drawingId, payload: { stale: true, request_id: result.requestId, revision: result.revision, reason: "drawing_or_interaction_changed" } });
-    processNewEvents();
-    return;
-  }
+  if (generation !== analyzeGeneration || phaseStateMachine.getPhaseInstanceId() !== phaseInstance || result.phaseId !== requestPhase || result.revision !== requestRevision) return;
+  if (!drawing || gameFlow.getCurrentPhase() !== result.phaseId || drawing.revision !== result.revision || drawing.owner !== "player" || drawing.visibility !== "visible") return;
   if (result.drawingCandidates.length > 0) {
     const labels = result.drawingCandidates.slice(0, 2).map((candidate) => `「${candidate.label}」`).join("或");
     status.textContent = result.uncertainty === "high"
       ? `小家伙不太确定画的是什么，只觉得有点像${labels}，于是先安静地看看。`
       : `小家伙觉得这张画有点像${labels}，正在想怎么回应。`;
   }
-  if (result.action && !characterController?.act(result.action)) {
-    status.textContent = "小家伙暂时没能开始回应，你可以继续画。";
-    return;
-  }
-  if (!result.drawingCandidates.length && result.action) {
-    status.textContent = result.fallback ? "小家伙安静地看着这张画，等你继续。" : "小家伙正在观察这张画……";
-    setCharacterVisualState("observing");
-  } else if (!result.action) {
-    const phase = gameFlow.getCurrentPhase();
-    if (phase && ["IDENTITY", "GIFT_MISUNDERSTANDING", "CHARACTER_HABIT", "CO_CREATION", "PLAYER_MOMENT"].includes(phase)) {
-      actOnDrawing(drawing, phase);
-    }
-  }
-  processNewEvents();
 }
 
 function analyzeDrawing(drawing: DrawingObject): void {
@@ -135,12 +131,6 @@ function analyzeDrawing(drawing: DrawingObject): void {
     allowedActions: [...CHARACTER_ACTIONS],
   }, controller.signal).then((result) => consumeAnalyzeResult(result, generation, requestPhase, requestRevision, requestPhaseInstance)).catch((error: unknown) => {
     if (error instanceof DOMException && error.name === "AbortError") return;
-    const currentPhase = gameFlow.getCurrentPhase();
-    const currentDrawing = canvasSystem?.getDrawing(requestDrawingId);
-    if (generation !== analyzeGeneration || phaseStateMachine.getPhaseInstanceId() !== requestPhaseInstance || !currentPhase || currentPhase !== requestPhase || !currentDrawing || currentDrawing.revision !== requestRevision || currentDrawing.owner !== "player" || currentDrawing.visibility !== "visible" || canvasSystem?.isDrawing() || characterController?.isBusy()) return;
-    status.textContent = "分析暂不可用，你可以继续绘画。";
-    if (["IDENTITY", "GIFT_MISUNDERSTANDING", "CHARACTER_HABIT", "CO_CREATION", "PLAYER_MOMENT"].includes(currentPhase)) actOnDrawing(currentDrawing, currentPhase);
-    processNewEvents();
   }).finally(() => {
     if (generation === analyzeGeneration && activeAnalyze === controller) activeAnalyze = null;
   });
@@ -176,36 +166,34 @@ characterController = new CharacterController({
   getCurrentPhase: () => gameFlow.getCurrentPhase() ?? "BOOT",
   getDrawings: () => canvasSystem?.getDrawings() ?? [],
   onStatus: (message) => { status.textContent = message; },
-  onActionStarted: (action) => {
-    if (action === "PUSH_DRAWING_TO_PLAYER" || action === "PICK_UP_DRAWING" || action === "PUT_DOWN_DRAWING") {
-      audioCuePlayer.play("paper_move");
-      characterPerformance.setScene("gift");
-    } else if (action === "SIT_WITH_PLAYER" || action === "WAIT_FOR_PLAYER") {
-      characterPerformance.setScene("wait");
-    } else if (action === "INVITE_PLAYER") {
-      characterPerformance.setScene("handoff");
-      audioCuePlayer.play("character_pencil");
-    } else if (action === "HESITATE") {
-      characterPerformance.setScene("habit-erase");
-      audioCuePlayer.play("erase");
-    } else {
-      characterPerformance.setScene("observe");
-    }
+  tryUseDrawingMode: "perform_only",
+  onActionStarted: (action, intent) => {
+    // L2 scene fallback (kept for low-performance / reduced-motion environments).
+    if (action === "PUSH_DRAWING_TO_PLAYER" || action === "PICK_UP_DRAWING" || action === "PUT_DOWN_DRAWING") characterPerformance.setScene("gift");
+    else if (action === "SIT_WITH_PLAYER" || action === "WAIT_FOR_PLAYER") characterPerformance.setScene("wait");
+    else if (action === "INVITE_PLAYER") characterPerformance.setScene("handoff");
+    else if (action === "HESITATE") characterPerformance.setScene("habit-erase");
+    else characterPerformance.setScene("observe");
     characterVisual.setState(action === "DRAW_ON_OWN_LAYER" || action === "IMITATE_STROKE" ? "trying" : "observing");
-  },
-  onCharacterDraw: (drawing, points, onProgress) => {
-    audioCuePlayer.play("character_draw");
-    return (canvasSystem?.drawCharacterResponse(drawing.drawing_id, points, onProgress) ?? Promise.resolve(false)).finally(() => audioCuePlayer.stop("character_draw"));
+    // L1 keyframe clip with sound cues aligned by `at`.
+    characterVisual.playClip(action, {
+      durationMs: intent.duration_ms,
+      targetPoint: intent.target_point ?? undefined,
+      onSound: (cue) => audioCuePlayer.play(clipCueToAudioCue(cue)),
+    });
   },
   onActionFinished: () => {
     audioCuePlayer.stop("character_draw");
-    if (gameFlow.getCurrentPhase() === "ENDING") characterPerformance.setScene("ending");
-    else if (gameFlow.getCurrentPhase() === "CHARACTER_RECALL") characterPerformance.setScene("recall");
-    else setCharacterVisualState("idle");
     window.setTimeout(() => {
+      flushPendingReactions();
       gameFlow.setInteractionState({ playerDrawing: canvasSystem?.isDrawing() ?? false, characterBusy: characterController?.isBusy() ?? false });
       processNewEvents();
       if (canvasSystem?.isDrawing() || characterController?.isBusy()) return;
+      if (!reactionActive) {
+        if (gameFlow.getCurrentPhase() === "ENDING") characterPerformance.setScene("ending");
+        else if (gameFlow.getCurrentPhase() === "CHARACTER_RECALL") characterPerformance.setScene("recall");
+        else setCharacterVisualState("idle");
+      }
       if (gameFlow.update(0) || gameFlow.getCurrentPhase() !== "IDENTITY") return;
       const events = eventRecorder.getEvents();
       const last = events[events.length - 1];
@@ -240,10 +228,15 @@ function scheduleCompanionship(): void {
 
 function renderPhase(phase: PhaseId): void {
   window.clearTimeout(quietTimer);
+  window.clearTimeout(endingTitleTimer);
   analyzeGeneration += 1;
-  activePlanToken += 1;
+  reactionToken += 1;
+  activeReaction?.abort();
+  activeReaction = null;
   activeAnalyze?.abort();
   activeAnalyze = null;
+  pendingReactionEvents.length = 0;
+  if (phase !== "ENDING") endingStarted = false;
   audioCuePlayer.play(phase === "ENDING" ? "ending" : "phase_enter");
   const phaseScene: Partial<Record<PhaseId, CharacterPerformanceScene>> = {
     BOOT: "idle", MEET: "meet", IDENTITY: "point-self", GIFT_MISUNDERSTANDING: "offer",
@@ -259,43 +252,51 @@ function renderPhase(phase: PhaseId): void {
   if (characterController?.isBusy()) characterController.interrupt();
   if (phase === "CHARACTER_RECALL") recallMemory();
   if (phase === "CO_CREATION") invitePlayerToDraw();
-  if (["MEET", "CHARACTER_HABIT", "IDENTITY", "GIFT_MISUNDERSTANDING", "PLAYER_MOMENT"].includes(phase)) playLocalPhaseAction(phase);
+  if (phase === "ENDING") void performEnding();
+  if (phase === "GIFT_MISUNDERSTANDING") void performGiftAndOffer();
+  if (phase === "CHARACTER_HABIT") void performHabitPreference();
+  if (phase === "MEET" || phase === "IDENTITY" || phase === "PLAYER_MOMENT") playLocalPhaseAction(phase);
   updatePhaseStatus(phase);
+}
+
+function busyNow(): boolean {
+  return reactionActive || (characterController?.isBusy() ?? false);
 }
 
 function updatePhaseStatus(phase: PhaseId): void {
   const events = gameFlow.getEvents();
   const nextPhase = gameFlow.getNextPhase();
+  const busy = busyNow() || canvasSystem?.isDrawing() === true;
+  const hasVisibleCharacterDrawing = canvasSystem?.getDrawings().some((drawing) => drawing.owner === "character" && drawing.visibility === "visible") ?? false;
+  const giftWindow = phase === "GIFT_MISUNDERSTANDING" || phase === "FREE_PAUSE";
+  const canDecline = phase === "CO_CREATION" || (giftWindow && hasVisibleCharacterDrawing);
   phaseStatus.textContent = `${phase} · ${events.length} 件纸上记录`;
   advancePhaseButton.hidden = phase !== "ENDING";
-  advancePhaseButton.disabled = phase === "DONE" || canvasSystem?.isDrawing() === true || characterController?.isBusy() === true;
+  advancePhaseButton.disabled = phase === "DONE" || busy;
   advancePhaseButton.textContent = "安静地结束体验";
   continueStoryButton.hidden = phase !== "FREE_PAUSE";
-  continueStoryButton.disabled = phase !== "FREE_PAUSE" || canvasSystem?.isDrawing() === true || characterController?.isBusy() === true;
-  declineCharacterButton.hidden = phase !== "CO_CREATION";
-  declineCharacterButton.disabled = phase !== "CO_CREATION" || canvasSystem?.isDrawing() === true || characterController?.isBusy() === true;
+  continueStoryButton.disabled = phase !== "FREE_PAUSE" || busy;
+  declineCharacterButton.hidden = !canDecline;
+  declineCharacterButton.disabled = !canDecline || busy;
   eventLog.textContent = events.slice(-8).map((event) => `${event.event_id} ${event.phase_id} ${event.type}${event.drawing_id ? ` ${event.drawing_id}` : ""}`).join("\n");
   if (!nextPhase && phase === "DONE") advancePhaseButton.disabled = true;
 }
 
 function playLocalPhaseAction(phase: PhaseId): void {
-  const action: ActionIntent = {
-    action: phase === "MEET" ? "LOOK_AT_POINTER" : phase === "IDENTITY" ? "INVITE_PLAYER" : phase === "GIFT_MISUNDERSTANDING" ? "PUSH_DRAWING_TO_PLAYER" : phase === "CHARACTER_HABIT" ? "HESITATE" : phase === "PLAYER_MOMENT" ? "SIT_WITH_PLAYER" : "HESITATE",
+  const baseline = PHASE_BASELINES[phase];
+  if (!baseline || !characterController) return;
+  // PLAYER_MOMENT closes through SIT_WITH_PLAYER in PhaseCompletionEvaluator; everything else uses the baseline default.
+  const action = phase === "PLAYER_MOMENT" ? "SIT_WITH_PLAYER" : baseline.defaultActions[0];
+  if (!action) return;
+  const intent: ActionIntent = {
+    action,
     target_drawing_id: null,
     target_point: { x: 0.5, y: 0.5 },
     duration_ms: 900,
-    emotion: phase === "MEET" ? "curious" : "hesitant",
+    emotion: baseline.defaultEmotion,
     interruptible: true,
   };
-  if (phase === "GIFT_MISUNDERSTANDING") {
-    void drawGiftAndOffer();
-    return;
-  }
-  if (phase === "CHARACTER_HABIT") {
-    void drawHabitDraft();
-    return;
-  }
-  if (characterController?.act(action)) {
+  if (characterController.act(intent)) {
     const scene = phase === "IDENTITY" ? "offer" : phase === "MEET" ? "meet" : phase === "PLAYER_MOMENT" ? "reassure" : "observe";
     characterPerformance.setScene(scene);
     characterVisual.setState("observing");
@@ -303,65 +304,458 @@ function playLocalPhaseAction(phase: PhaseId): void {
   }
 }
 
-async function drawGiftAndOffer(): Promise<void> {
-  if (!canvasSystem || gameFlow.getCurrentPhase() !== "GIFT_MISUNDERSTANDING") return;
-  const points = [
-    { x: 0.49, y: 0.47, t: 0 }, { x: 0.54, y: 0.47, t: 90 }, { x: 0.54, y: 0.53, t: 180 },
-    { x: 0.49, y: 0.53, t: 270 }, { x: 0.49, y: 0.47, t: 360 },
-    { x: 0.47, y: 0.45, t: 450 }, { x: 0.56, y: 0.45, t: 540 },
-  ];
-  characterPerformance.setScene("draw");
-  characterVisual.setState("trying");
-  audioCuePlayer.play("character_draw");
-  const drawing = await canvasSystem.drawCharacterPoints(points);
-  audioCuePlayer.stop("character_draw");
-  if (!drawing || gameFlow.getCurrentPhase() !== "GIFT_MISUNDERSTANDING") return;
-  characterPerformance.setScene("gift");
-  const targetX = Math.max(0.12, Math.min(0.86, drawing.bounds.x - 0.12));
-  canvasSystem.moveDrawing(drawing.drawing_id, targetX - drawing.bounds.x, 0);
-  audioCuePlayer.play("paper_move");
-  const intent: ActionIntent = {
-    action: "PUSH_DRAWING_TO_PLAYER", target_drawing_id: drawing.drawing_id,
-    target_point: { x: targetX, y: drawing.bounds.y + drawing.bounds.h / 2 },
-    duration_ms: 900, emotion: "happy", interruptible: true,
-  };
-  characterController?.act(intent);
-  status.textContent = "小家伙画下一个小礼物，把它推到你这边。你可以回赠一幅画，也可以先看看。";
+// ---------- M5: unified reaction pipeline (ReactionDecision -> CharacterDrawingPlan -> ActionRecipe) ----------
+
+interface ReactionTarget {
+  drawingId: string | null;
+  bounds: Rect;
+  strokes: DisplayPoint[][];
+  revision: number | null;
+  center: { x: number; y: number };
 }
 
-async function drawHabitDraft(): Promise<void> {
-  if (!canvasSystem || gameFlow.getCurrentPhase() !== "CHARACTER_HABIT") return;
-  const points = [
-    { x: 0.59, y: 0.52, t: 0 }, { x: 0.62, y: 0.48, t: 100 }, { x: 0.66, y: 0.49, t: 200 },
-    { x: 0.68, y: 0.53, t: 300 }, { x: 0.65, y: 0.56, t: 400 }, { x: 0.62, y: 0.55, t: 500 },
-  ];
-  characterPerformance.setScene("draw");
-  characterVisual.setState("trying");
-  audioCuePlayer.play("character_draw");
-  const drawing = await canvasSystem.drawCharacterPoints(points);
-  audioCuePlayer.stop("character_draw");
-  if (!drawing || gameFlow.getCurrentPhase() !== "CHARACTER_HABIT") return;
-  characterPerformance.setScene("habit-erase");
-  characterVisual.setState("observing");
-  audioCuePlayer.play("erase");
-  const intent: ActionIntent = {
-    action: "HESITATE", target_drawing_id: drawing.drawing_id, target_point: null,
-    duration_ms: 900, emotion: "hesitant", interruptible: true,
-  };
-  characterController?.act(intent);
-  status.textContent = "小家伙停在這幅不太滿意的草稿旁，橡皮擦已拿在手裡。你可以留下它、補一筆，或讓它自己決定。";
+const BLANK_BOUNDS: Rect = { x: 0.33, y: 0.3, w: 0.34, h: 0.34 };
+const RELATION_PREFERENCE: readonly MotifRelation[] = ["above", "right", "left", "below", "inside", "on"];
+const CLIP_CUE_TO_AUDIO: Record<string, AudioCue> = {
+  "soft-step": "character_step",
+  "paper-rustle": "paper_touch",
+  "pencil-lift": "pencil_up",
+  "pencil-tap": "character_pencil",
+  "paper-slide": "paper_move",
+  "pencil-place": "pencil_down",
+};
+
+function clipCueToAudioCue(cue: string): AudioCue {
+  return CLIP_CUE_TO_AUDIO[cue] ?? "paper_touch";
 }
 
-function actOnDrawing(drawing: DrawingObject, phase: PhaseId): void {
-  if (phase !== "IDENTITY" && phase !== "GIFT_MISUNDERSTANDING" && phase !== "CO_CREATION" && phase !== "FREE_PAUSE") return;
-  const action: ActionIntent = {
-    action: "TRY_USE_DRAWING", target_drawing_id: drawing.drawing_id,
-    target_point: { x: drawing.bounds.x + drawing.bounds.w / 2, y: drawing.bounds.y + drawing.bounds.h / 2 },
-    duration_ms: 1100, emotion: "curious", interruptible: true,
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function targetForDrawing(drawing: DrawingObject): ReactionTarget {
+  const strokes = canvasSystem?.getAllStrokes() ?? [];
+  const bounds = displayBounds(drawing, strokes);
+  return {
+    drawingId: drawing.drawing_id, bounds, strokes: displayStrokes(drawing, strokes), revision: drawing.revision,
+    center: { x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 },
   };
-  if (characterController?.act(action)) {
-    status.textContent = phase === "CO_CREATION" ? "小家伙在你旁边留下了自己的线条。" : "小家伙停下来观察你的线条。";
+}
+
+function targetForBlank(): ReactionTarget {
+  return { drawingId: null, bounds: BLANK_BOUNDS, strokes: [], revision: null, center: { x: 0.5, y: 0.47 } };
+}
+
+function occupancyGrid(excludeDrawingId: string | null): OccupancyGrid {
+  const grid = new OccupancyGrid();
+  const strokes = canvasSystem?.getAllStrokes() ?? [];
+  for (const drawing of canvasSystem?.getDrawings() ?? []) {
+    if (drawing.visibility !== "visible" || drawing.drawing_id === excludeDrawingId) continue;
+    grid.add(displayBounds(drawing, strokes));
+    grid.addPoints(displayStrokes(drawing, strokes).flat());
+  }
+  return grid;
+}
+
+function placeForTarget(motif: string, relation: MotifRelation, target: ReactionTarget, seed: number): MotifPlacement | null {
+  return placeMotif({
+    motif, relation, anchor: computeAnchor(target.bounds, target.strokes, relation),
+    bounds: target.bounds, grid: occupancyGrid(target.drawingId), seed,
+  });
+}
+
+function placeForTargetAnyRelation(motif: string, target: ReactionTarget, seed: number): MotifPlacement | null {
+  const def = getMotifDef(motif);
+  if (!def) return null;
+  for (const relation of RELATION_PREFERENCE) {
+    if (!def.relations.includes(relation)) continue;
+    const placement = placeForTarget(motif, relation, target, seed);
+    if (placement) return placement;
+  }
+  return null;
+}
+
+function placeInBlank(motif: string, seed: number): MotifPlacement | null {
+  return placeForTargetAnyRelation(motif, targetForBlank(), seed);
+}
+
+function reactionSentence(decision: ReactionDecision): string {
+  const label = motifLabel(decision.motif);
+  const place = RELATION_LABELS[decision.relation];
+  switch (decision.decision) {
+    case "add_detail": return `小家伙看了看你的画，在${place}添了${label}。`;
+    case "relay": return `小家伙看了看你的画，在${place}接了${label}。`;
+    case "echo": return `小家伙想起了${label}，又把它画在了你的画${place}。`;
+    case "offer": return `小家伙把${label}留在你的画${place}，像是在等你决定。`;
+    case "refuse": return "小家伙轻轻摇了摇头，把笔放了下来。";
+    default: return "小家伙看了看你的画，歪着头想了想，先安静地等着。";
+  }
+}
+
+function latestMemorySummary(): string {
+  if (!canvasSystem) return "";
+  const memories = memoryBuilder.build(canvasSystem.getDrawings(), canvasSystem.getAllStrokes(), eventRecorder.getEvents(), recalledMemoryIds);
+  const selected = memorySelector.select(memories.filter((memory) => !memory.recalled), eventRecorder.getEvents());
+  return selected ? `${selected.character_interpretation} ${selected.outcome}`.slice(0, 500) : "";
+}
+
+function reactionContext(phase: PhaseId, drawing: DrawingObject | null, drawingId: string, revision: number, evidenceEventIds?: readonly string[]): ReactionContext {
+  const events = eventRecorder.getEvents();
+  const strokes = canvasSystem?.getAllStrokes() ?? [];
+  return buildReactionContext({
+    phase, sessionId: `run-${sessionNumber}`, drawingId, revision,
+    canvasRevision: canvasSystem?.getCanvasRevision() ?? 0,
+    events, sessionSeed, preference,
+    drawingSummary: drawing ? summarizeDrawing(drawing, strokes) : "no player drawing yet; canvas is mostly blank",
+    memorySummary: latestMemorySummary(),
+    ...(evidenceEventIds && evidenceEventIds.length > 0 ? { evidenceEventIds } : {}),
+  });
+}
+
+interface PlanDrawResult { drawingId: string | null; completed: boolean; strokeCount: number }
+
+/** Draws a CharacterDrawingPlan stroke by stroke with the planned timing (point.t in ms). */
+async function drawPlanOnCanvas(plan: CharacterDrawingPlan, isBaseCurrent: () => boolean, expectedBaseRevision: number, onProgress?: (progress: number) => void): Promise<PlanDrawResult> {
+  if (!canvasSystem) return { drawingId: null, completed: false, strokeCount: 0 };
+  let drawingId: string | null = null;
+  let started = 0;
+  const validate = (): boolean => {
+    if (!isBaseCurrent() || (canvasSystem?.isDrawing() ?? false)) return false;
+    const revision = canvasSystem?.getCanvasRevision() ?? 0;
+    // Before this stroke is added the canvas is at expectedBase + (started - 1); once added it is expectedBase + started.
+    return revision === expectedBaseRevision + started - 1 || revision === expectedBaseRevision + started;
+  };
+  characterVisual.setState("trying");
+  characterPerformance.setScene("draw");
+  audioCuePlayer.play("character_draw");
+  const totalMs = plan.strokes.reduce((sum, stroke) => sum + Math.max(120, (stroke.points[stroke.points.length - 1]?.t ?? 0) - (stroke.points[0]?.t ?? 0)), 0);
+  characterVisual.playClip("DRAW_ON_OWN_LAYER", { durationMs: Math.min(5000, Math.max(600, totalMs)) });
+  try {
+    for (let index = 0; index < plan.strokes.length; index += 1) {
+      if (!isBaseCurrent()) break;
+      const stroke = plan.strokes[index]!;
+      const points = stroke.points.map((point) => ({ ...point }));
+      const report = (progress: number): void => {
+        const tip = points[Math.min(points.length - 1, Math.max(0, Math.floor(progress * (points.length - 1))))]!;
+        characterVisual.setDrawingTip({ x: tip.x, y: tip.y });
+        onProgress?.(progress);
+      };
+      started += 1;
+      if (drawingId) {
+        const completed = await canvasSystem.drawCharacterPlanOnDrawing(drawingId, points, stroke.style, stroke.width, validate, report);
+        if (!completed) return { drawingId, completed: false, strokeCount: started - 1 };
+      } else {
+        const result = await canvasSystem.drawCharacterPlanStroke(points, stroke.style, stroke.width, validate, report);
+        if (!result) return { drawingId, completed: false, strokeCount: started - 1 };
+        drawingId = result.drawingId;
+        if (!result.completed) return { drawingId, completed: false, strokeCount: started };
+      }
+      if (index < plan.strokes.length - 1) await delay(120);
+    }
+    return { drawingId, completed: drawingId !== null, strokeCount: started };
+  } finally {
+    characterVisual.setDrawingTip(null);
+    audioCuePlayer.stop("character_draw");
+  }
+}
+
+interface RunReactionOptions {
+  phase: PhaseId;
+  target: ReactionTarget;
+  decision: ReactionDecision;
+  ctx: ReactionContext;
+  placement: MotifPlacement;
+  decisionSource: string;
+  offerIncomplete?: boolean;
+  recipeId?: ReactionRecipeId;
+  isCurrent: () => boolean;
+  /** Source drawing that gets the CHARACTER_TRIED_DRAWING record (null = skip). */
+  attemptDrawingId: string | null;
+  /** Record CHARACTER_GAVE_DRAWING + CHARACTER_INVITED_PLAYER for the new drawing. */
+  announceGift: boolean;
+  memoryId: string;
+  payloadExtra?: Record<string, unknown>;
+  finalStatus?: string;
+}
+
+/**
+ * Expands the decision to a plan, plays the ActionRecipe (drawing at the recipe's drawingSlot) and
+ * records the events. Returns the new character drawing id (or null when the character only observes).
+ */
+async function runReaction(options: RunReactionOptions): Promise<string | null> {
+  if (!canvasSystem || !characterController) return null;
+  const { decision, ctx, placement, phase, target, isCurrent } = options;
+  const expanded = expandReactionToPlan(decision, ctx, { placement, offerIncomplete: options.offerIncomplete ?? false });
+  if (expanded.kind === "observe") {
+    await characterController.actAndWait({ action: "HESITATE", target_drawing_id: null, target_point: target.center, duration_ms: 900, emotion: decision.emotion, interruptible: true });
+    if (isCurrent()) await characterController.actAndWait({ action: "WAIT_FOR_PLAYER", target_drawing_id: null, target_point: null, duration_ms: 1200, emotion: decision.emotion, interruptible: true });
+    return null;
+  }
+  const plan = expanded.plan;
+  const expectedBase = canvasSystem.getCanvasRevision();
+  let drawnId: string | null = null;
+  let drawnOk = false;
+  const recipeId = options.recipeId ?? decision.recipe;
+  await new Promise<void>((resolve) => {
+    characterController?.playRecipe(recipeId, {
+      targetDrawingId: target.drawingId,
+      targetPoint: target.center,
+      emotion: decision.emotion,
+      onDrawingSlot: async () => {
+        if (!isCurrent()) return false;
+        status.textContent = "小家伙正慢慢画自己的回应……";
+        const drawn = await drawPlanOnCanvas(plan, isCurrent, expectedBase, (progress) => {
+          status.textContent = `小家伙正慢慢画自己的回应（${Math.round(progress * 100)}%）……`;
+        });
+        drawnId = drawn.drawingId;
+        if (!drawn.completed || !drawn.drawingId || !isCurrent()) return false;
+        if (options.attemptDrawingId) {
+          // Evaluator compatibility: a completed TRY_USE_DRAWING on the source drawing closes this round.
+          const resolution = await characterController!.actAndWait({
+            action: "TRY_USE_DRAWING", target_drawing_id: options.attemptDrawingId, target_point: target.center,
+            duration_ms: 420, emotion: decision.emotion, interruptible: true,
+          });
+          if (resolution !== "completed") return false;
+        }
+        drawnOk = true;
+        return true;
+      },
+      onFinished: () => resolve(),
+    });
+  });
+  if (!drawnOk || !drawnId || !isCurrent() || !canvasSystem.getDrawing(drawnId)) return null;
+  const payloadBase = {
+    motif: decision.motif, relation: decision.relation, recipe: recipeId, decision: decision.decision,
+    decision_source: options.decisionSource, plan_request_id: decision.request_id, ...(options.payloadExtra ?? {}),
+  };
+  if (options.attemptDrawingId) {
+    eventRecorder.record({
+      type: "CHARACTER_TRIED_DRAWING", phase_id: phase, drawing_id: options.attemptDrawingId,
+      payload: { ...payloadBase, memory_id: options.memoryId, evidence_event_ids: [...decision.evidence_event_ids] },
+    });
+  }
+  if (options.announceGift) {
+    eventRecorder.record({
+      type: "CHARACTER_GAVE_DRAWING", phase_id: phase, drawing_id: drawnId,
+      payload: { memory_id: options.memoryId, response_to_drawing_id: options.attemptDrawingId ?? target.drawingId, ...payloadBase },
+    });
+    eventRecorder.record({
+      type: "CHARACTER_INVITED_PLAYER", phase_id: phase, drawing_id: drawnId,
+      payload: { invitation: "keep_modify_or_leave", memory_id: options.memoryId, ...payloadBase },
+    });
+  }
+  status.textContent = options.finalStatus ?? reactionSentence(decision);
+  setCharacterVisualState("observing");
+  return drawnId;
+}
+
+interface PerformReactionOptions {
+  /** Pre-decided reaction (skips the AI request). */
+  preset?: ReactionDecision;
+  /** Echo hint for CHARACTER_RECALL. */
+  echo?: { motif: string; relation?: MotifRelation };
+  offerIncomplete?: boolean;
+  memoryId?: string;
+  payloadExtra?: Record<string, unknown>;
+}
+
+/**
+ * Unified reaction pipeline for a player submission:
+ * 1) immediately acts LOOK_AT_DRAWING (never waits for AI); 2) asks the AI art director in parallel and
+ * falls back to the local rule table; 3) drops stale responses; 4) expands the decision to a plan and
+ * plays the recipe (drawing at the drawingSlot).
+ */
+async function performReaction(phase: PhaseId, drawing: DrawingObject, options: PerformReactionOptions = {}): Promise<void> {
+  if (!canvasSystem || !characterController || reactionActive) return;
+  if (drawing.owner !== "player" || drawing.visibility !== "visible" || canvasSystem.isDrawing() || characterController.isBusy()) return;
+  const token = ++reactionToken;
+  const phaseInstance = phaseStateMachine.getPhaseInstanceId();
+  const drawingId = drawing.drawing_id;
+  const revision = drawing.revision;
+  const target = targetForDrawing(drawing);
+  const ctx = reactionContext(phase, drawing, drawingId, revision);
+  const isCurrent = (): boolean =>
+    token === reactionToken && gameFlow.getCurrentPhase() === phase && phaseStateMachine.getPhaseInstanceId() === phaseInstance
+    && !(canvasSystem?.isDrawing() ?? false) && canvasSystem?.getDrawing(drawingId)?.visibility === "visible"
+    && canvasSystem?.getDrawing(drawingId)?.revision === revision;
+  const drop = (reason: string, requestId: string): void => {
+    eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: phase, drawing_id: drawingId, payload: { stale: true, request_id: requestId, revision, reason } });
+  };
+  const memoryId = options.memoryId ?? `m-${drawingId}`;
+  reactionActive = true;
+  try {
+    const emotion = deriveEmotionBaseline(phase, eventRecorder.getEvents());
+    characterController.act({ action: "LOOK_AT_DRAWING", target_drawing_id: drawingId, target_point: target.center, duration_ms: 800, emotion, interruptible: true });
+    status.textContent = "小家伙停下来，看着你的画……";
     setCharacterVisualState("observing");
+    let decision = options.preset ?? null;
+    let decisionSource = options.preset?.source === "live" ? "live" : options.preset ? "local_rule" : "local_rule";
+    const requestId = localRequestId(nextReactionRequest++);
+    if (!decision) {
+      const controller = new AbortController();
+      activeReaction = controller;
+      const input: ReactionClientInput = {
+        requestId, sessionId: ctx.sessionId, phaseId: phase, drawingId, revision, canvasRevision: ctx.canvasRevision,
+        memoryId, evidenceEventIds: ctx.evidenceEventIds, memorySummary: ctx.memorySummary, drawingSummary: ctx.drawingSummary,
+        allowedDecisions: ctx.allowedDecisions, allowedMotifs: ctx.allowedMotifs, allowedRelations: ctx.allowedRelations,
+        allowedRecipes: ctx.allowedRecipes, allowedEmotions: ctx.allowedEmotions, allowedMotifRelations: ctx.allowedMotifRelations,
+        preferredMotif: ctx.preferredMotif,
+        ...(liveAiAvailable ? { canvasImageBase64: canvasSystem.exportPng(640).split(",")[1] } : {}),
+      };
+      const remote = await reactionClient.create(input, controller.signal).catch(() => null);
+      if (activeReaction === controller) activeReaction = null;
+      if (!isCurrent()) { drop("stale_after_decision", requestId); return; }
+      if (remote && remote.request_id === requestId) {
+        decision = remote;
+        decisionSource = remote.source === "fallback" ? "fallback" : "live";
+      } else {
+        decision = localReaction({
+          ctx, drawing, strokes: canvasSystem.getAllStrokes(),
+          echoMotif: options.echo?.motif, echoRelation: options.echo?.relation, requestId, sessionId: ctx.sessionId,
+        });
+        decisionSource = "local_rule";
+      }
+    }
+    if (!isCurrent()) { drop("stale_before_expand", requestId); return; }
+    let placement = placeForTarget(decision.motif, decision.relation, target, ctx.turnIndex + 1);
+    if (placement && placement.motif !== decision.motif) {
+      // placeMotif may substitute a same-category motif when the primary one cannot fit.
+      decision = { ...decision, motif: placement.motif };
+    }
+    if (!placement) {
+      const anyRelation = placeForTargetAnyRelation(decision.motif, target, ctx.turnIndex + 1);
+      if (anyRelation) { placement = anyRelation; decision = { ...decision, motif: anyRelation.motif, relation: anyRelation.relation }; }
+    }
+    if (!placement) {
+      // No legal placement: only observe (hesitate -> wait), never draw over existing ink.
+      await characterController.actAndWait({ action: "HESITATE", target_drawing_id: drawingId, target_point: target.center, duration_ms: 900, emotion: decision.emotion, interruptible: true });
+      if (isCurrent()) await characterController.actAndWait({ action: "WAIT_FOR_PLAYER", target_drawing_id: null, target_point: null, duration_ms: 1200, emotion: decision.emotion, interruptible: true });
+      status.textContent = "小家伙看了看你的画，歪着头想了想，先安静地等着。";
+      return;
+    }
+    await runReaction({
+      phase, target, decision, ctx, placement, decisionSource, isCurrent,
+      offerIncomplete: options.offerIncomplete, recipeId: decision.recipe,
+      attemptDrawingId: drawingId, announceGift: true, memoryId,
+      payloadExtra: { anchor_drawing_id: drawingId, ...(options.payloadExtra ?? {}) },
+    });
+    if (phase === "PLAYER_MOMENT" && isCurrent() && !canvasSystem.isDrawing()) {
+      await characterController.actAndWait({ action: "SIT_WITH_PLAYER", target_drawing_id: null, target_point: null, duration_ms: 1600, emotion: "neutral", interruptible: true });
+    }
+  } finally {
+    if (reactionToken === token) reactionActive = false;
+    processNewEvents();
+  }
+}
+
+/** GIFT_MISUNDERSTANDING: four beats — hide/hesitate -> draw preference motif -> push -> wait. */
+async function performGiftAndOffer(): Promise<void> {
+  if (!canvasSystem || !characterController || reactionActive || gameFlow.getCurrentPhase() !== "GIFT_MISUNDERSTANDING") return;
+  const phase = "GIFT_MISUNDERSTANDING" as const;
+  const token = ++reactionToken;
+  const phaseInstance = phaseStateMachine.getPhaseInstanceId();
+  const isCurrent = (): boolean => token === reactionToken && gameFlow.getCurrentPhase() === phase && phaseStateMachine.getPhaseInstanceId() === phaseInstance && !(canvasSystem?.isDrawing() ?? false);
+  reactionActive = true;
+  try {
+    const events = eventRecorder.getEvents();
+    const tier = giftTier(sharedExperience(events));
+    const baseMotif = preference.primary;
+    const placement = placeInBlank(baseMotif, 5);
+    if (!placement) {
+      await characterController.actAndWait({ action: "HESITATE", target_drawing_id: null, target_point: null, duration_ms: 900, emotion: "hesitant", interruptible: true });
+      if (isCurrent()) await characterController.actAndWait({ action: "WAIT_FOR_PLAYER", target_drawing_id: null, target_point: null, duration_ms: 1200, emotion: "hesitant", interruptible: true });
+      return;
+    }
+    const ctx = reactionContext(phase, null, "gift", 1, events.slice(-4).map((event) => event.event_id));
+    const decision: ReactionDecision = {
+      v: 1, request_id: localRequestId(nextReactionRequest++), session_id: ctx.sessionId, phase_id: phase,
+      drawing_id: "gift", revision: 1, decision: "offer", motif: placement.motif, relation: placement.relation,
+      emotion: "curious", pause_ms: 350, recipe: "reaction.offer", evidence_event_ids: [...ctx.evidenceEventIds],
+      mode: "demo", fallback: true, source: "local_rule",
+    };
+    const expanded = expandReactionToPlan(decision, ctx, { placement, offerIncomplete: tier === "preference" });
+    if (expanded.kind !== "plan") return;
+    // Beat 1 (hide): hesitate a moment before drawing the gift.
+    await characterController.actAndWait({ action: "HESITATE", target_drawing_id: null, target_point: null, duration_ms: 800, emotion: "curious", interruptible: true });
+    if (!isCurrent()) return;
+    // Beat 2 (draw): the preference motif through the plan pipeline (never hardcoded points).
+    status.textContent = "小家伙低头画起了什么……";
+    const drawn = await drawPlanOnCanvas(expanded.plan, isCurrent, canvasSystem.getCanvasRevision());
+    if (!drawn.completed || !drawn.drawingId || !isCurrent()) return;
+    const giftId = drawn.drawingId;
+    // Beat 3 (push): pick up, move the drawing toward the player (setDrawingTransform, never moveDrawing), push.
+    const gift = canvasSystem.getDrawing(giftId);
+    if (!gift) return;
+    const giftCenter = { x: gift.bounds.x + gift.bounds.w / 2, y: gift.bounds.y + gift.bounds.h / 2 };
+    const playerDrawing = canvasSystem.getDrawings().slice().reverse().find((item) => item.owner === "player" && item.visibility === "visible");
+    const playerBounds = playerDrawing ? displayBounds(playerDrawing, canvasSystem.getAllStrokes()) : null;
+    const targetCenter = playerBounds
+      ? { x: Math.min(0.82, Math.max(0.14, playerBounds.x - 0.14)), y: Math.min(0.82, Math.max(0.18, playerBounds.y + playerBounds.h / 2)) }
+      : { x: 0.3, y: 0.56 };
+    await characterController.actAndWait({ action: "PICK_UP_DRAWING", target_drawing_id: giftId, target_point: giftCenter, duration_ms: 700, emotion: "happy", interruptible: true });
+    if (!isCurrent()) return;
+    canvasSystem.setDrawingTransform(giftId, { x: gift.transform.x + (targetCenter.x - giftCenter.x), y: gift.transform.y + (targetCenter.y - giftCenter.y), scale: 1 });
+    const pushed = canvasSystem.getDrawing(giftId);
+    const pushedCenter = pushed ? { x: pushed.bounds.x + pushed.bounds.w / 2, y: pushed.bounds.y + pushed.bounds.h / 2 } : targetCenter;
+    const payload = {
+      motif: decision.motif, relation: decision.relation, recipe: "reaction.offer", decision: "offer",
+      decision_source: "preference", plan_request_id: decision.request_id, gift_tier: tier, offer_incomplete: tier === "preference",
+    };
+    eventRecorder.record({ type: "CHARACTER_GAVE_DRAWING", phase_id: phase, drawing_id: giftId, payload: { memory_id: `m-${giftId}`, ...payload } });
+    await characterController.actAndWait({ action: "PUSH_DRAWING_TO_PLAYER", target_drawing_id: giftId, target_point: pushedCenter, duration_ms: 900, emotion: "happy", interruptible: true });
+    if (!isCurrent()) return;
+    eventRecorder.record({ type: "CHARACTER_INVITED_PLAYER", phase_id: phase, drawing_id: giftId, payload: { invitation: "keep_modify_or_leave", ...payload } });
+    // Beat 4 (wait): no countdown, no urging.
+    status.textContent = tier === "preference"
+      ? `小家伙把${motifLabel(decision.motif)}轻轻推到你这边，最后几笔还没画完。你可以补上，也可以先看看。`
+      : `小家伙画下${motifLabel(decision.motif)}，把它推到你这边。你可以回赠一幅画，也可以先看看。`;
+    await characterController.actAndWait({ action: "WAIT_FOR_PLAYER", target_drawing_id: null, target_point: null, duration_ms: 1200, emotion: "happy", interruptible: true });
+  } finally {
+    if (reactionToken === token) reactionActive = false;
+    processNewEvents();
+  }
+}
+
+/** CHARACTER_HABIT: shows the session's preference motif, then hesitates (with the eraser sound). */
+async function performHabitPreference(): Promise<void> {
+  if (!canvasSystem || !characterController || reactionActive || gameFlow.getCurrentPhase() !== "CHARACTER_HABIT") return;
+  const phase = "CHARACTER_HABIT" as const;
+  const token = ++reactionToken;
+  const phaseInstance = phaseStateMachine.getPhaseInstanceId();
+  const isCurrent = (): boolean => token === reactionToken && gameFlow.getCurrentPhase() === phase && phaseStateMachine.getPhaseInstanceId() === phaseInstance && !(canvasSystem?.isDrawing() ?? false);
+  reactionActive = true;
+  try {
+    const events = eventRecorder.getEvents();
+    const placement = placeInBlank(preference.primary, 3);
+    if (!placement) {
+      await characterController.actAndWait({ action: "HESITATE", target_drawing_id: null, target_point: null, duration_ms: 900, emotion: "happy", interruptible: true });
+      return;
+    }
+    const ctx = reactionContext(phase, null, "habit", 1, events.slice(-4).map((event) => event.event_id));
+    const decision: ReactionDecision = {
+      v: 1, request_id: localRequestId(nextReactionRequest++), session_id: ctx.sessionId, phase_id: phase,
+      drawing_id: "habit", revision: 1, decision: "offer", motif: placement.motif, relation: placement.relation,
+      emotion: "happy", pause_ms: 300, recipe: "reaction.offer", evidence_event_ids: [...ctx.evidenceEventIds],
+      mode: "demo", fallback: true, source: "local_rule",
+    };
+    const expanded = expandReactionToPlan(decision, ctx, { placement });
+    if (expanded.kind !== "plan") return;
+    status.textContent = "小家伙想在纸上画一点自己习惯的东西……";
+    const drawn = await drawPlanOnCanvas(expanded.plan, isCurrent, canvasSystem.getCanvasRevision());
+    if (!drawn.completed || !drawn.drawingId || !isCurrent()) return;
+    const habitId = drawn.drawingId;
+    eventRecorder.record({
+      type: "CHARACTER_TRIED_DRAWING", phase_id: phase, drawing_id: habitId,
+      payload: { motif: decision.motif, relation: decision.relation, recipe: "habit.show_preference", decision: "offer", decision_source: "preference", plan_request_id: decision.request_id },
+    });
+    characterVisual.setState("observing");
+    characterPerformance.setScene("habit-erase");
+    audioCuePlayer.play("erase");
+    await characterController.actAndWait({ action: "HESITATE", target_drawing_id: habitId, target_point: null, duration_ms: 900, emotion: "happy", interruptible: true });
+    status.textContent = `小家伙画了${motifLabel(decision.motif)}，又有点犹豫。你可以留下它、补一笔，或让它自己决定。`;
+  } finally {
+    if (reactionToken === token) reactionActive = false;
+    processNewEvents();
   }
 }
 
@@ -392,121 +786,252 @@ function invitePlayerToDraw(): void {
   });
 }
 
-async function createCharacterDrawingFromMemory(memory: import("./shared/contracts.js").Memory, sourceDrawingId = memory.drawing_id, useOfflineFixture = true): Promise<void> {
-  const phase = gameFlow.getCurrentPhase();
-  if (!phase || !canvasSystem || canvasSystem.isDrawing() || characterController?.isBusy()) return;
-  const token = ++activePlanToken;
-  const canvasRevision = canvasSystem.getCanvasRevision();
-  const evidenceEventIds = sourceDrawingId === memory.drawing_id ? [...memory.evidence_event_ids] : [eventRecorder.getEvents().find((event) => event.type === "PLAYER_SUBMITTED_DRAWING" && event.drawing_id === sourceDrawingId)?.event_id ?? ""].filter(Boolean);
-  let createdDrawingId: string | null = null;
-  let createdStrokeCount = 0;
-  const identity: CharacterDrawingPlanIdentity = {
-    request_id: `drawing-plan-${nextPlanRequest++}`,
-    session_id: `run-${sessionNumber}`,
-    phase_id: phase,
-    canvas_revision: canvasRevision,
-    memory_id: memory.memory_id,
-  };
-  if (evidenceEventIds.length === 0) {
-    eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: phase, drawing_id: sourceDrawingId, payload: { reason: "missing_submitted_drawing_evidence" } });
-    status.textContent = "小家伙暂时没法确认这张画，先停了下来。";
-    return;
-  }
-  const responseMemory = { ...memory, drawing_id: sourceDrawingId, evidence_event_ids: evidenceEventIds.slice(-12) };
-  const responseIdentity: CharacterDrawingPlanIdentity = identity;
-  const drawingStrokes = canvasSystem.getAllStrokes().filter((stroke) => stroke.group_id === sourceDrawingId && stroke.owner === "player" && stroke.visibility === "visible");
-  const strokeSummary = drawingStrokes.length ? drawingStrokes.map((stroke) => `${stroke.owner}:${stroke.points.length}点(${stroke.points.slice(0, 12).map((point) => `${point.x.toFixed(2)},${point.y.toFixed(2)}`).join(";")})`).join(" | ") : "A new player drawing was just submitted; invent a multi-part response that visibly relates to its image.";
-  const canvasImageBase64 = canvasSystem.exportPng(640).split(",")[1] ?? "";
-  let plan = OFFLINE_PLAN_FIXTURES.normal(responseIdentity, responseMemory);
+/** ENDING: half-drawn echo of the most important motif + real-event keyword summary + title reveal. */
+function completedCharacterDrawing(events: readonly GameEvent[]): boolean {
+  const characterDrawingIds = new Set(events.filter((event) => event.type === "CHARACTER_GAVE_DRAWING" && event.drawing_id).map((event) => event.drawing_id));
+  return events.some((event) => event.type === "PLAYER_ADDED_STROKE" && event.drawing_id !== undefined && characterDrawingIds.has(event.drawing_id));
+}
+
+async function performEnding(): Promise<void> {
+  if (!canvasSystem || !characterController || reactionActive || endingStarted || gameFlow.getCurrentPhase() !== "ENDING") return;
+  endingStarted = true;
+  const token = ++reactionToken;
+  const phaseInstance = phaseStateMachine.getPhaseInstanceId();
+  const isCurrent = (): boolean => token === reactionToken && gameFlow.getCurrentPhase() === "ENDING" && phaseStateMachine.getPhaseInstanceId() === phaseInstance && !(canvasSystem?.isDrawing() ?? false);
+  reactionActive = true;
   try {
-    if (!useOfflineFixture || liveAiAvailable) {
-      plan = await drawingPlanClient.create({ request_id: identity.request_id, session_id: identity.session_id, phase_id: identity.phase_id, canvas_revision: identity.canvas_revision, memory_id: identity.memory_id, memory: responseMemory, canvasImageBase64, strokeSummary });
+    const events = eventRecorder.getEvents();
+    const memories = memoryBuilder.build(canvasSystem.getDrawings(), canvasSystem.getAllStrokes(), events, recalledMemoryIds);
+    const bestMemory = [...memories].sort((left, right) => right.score - left.score)[0];
+    const remembered = bestMemory ? memoryMotif(bestMemory, events) : null;
+    const motif = remembered?.motif ?? preference.primary;
+    const placement = placeInBlank(motif, 11);
+    if (placement) {
+      const ctx = reactionContext("ENDING", null, "ending", 1, events.slice(-4).map((event) => event.event_id));
+      const decision: ReactionDecision = {
+        v: 1, request_id: localRequestId(nextReactionRequest++), session_id: ctx.sessionId, phase_id: "ENDING",
+        drawing_id: "ending", revision: 1, decision: "offer", motif: placement.motif, relation: placement.relation,
+        emotion: "happy", pause_ms: 400, recipe: RECIPE_BY_DECISION.offer, evidence_event_ids: [...ctx.evidenceEventIds],
+        mode: "demo", fallback: true, source: "local_rule",
+      };
+      const expanded = expandReactionToPlan(decision, ctx, { placement, offerIncomplete: true });
+      if (expanded.kind === "plan") {
+        await characterController.actAndWait({ action: "LOOK_AT_DRAWING", target_drawing_id: null, target_point: { x: placement.x + placement.w / 2, y: placement.y + placement.h / 2 }, duration_ms: 800, emotion: "happy", interruptible: true });
+        if (isCurrent()) {
+          status.textContent = "小家伙想最后再画一次……";
+          const drawn = await drawPlanOnCanvas(expanded.plan, isCurrent, canvasSystem.getCanvasRevision());
+          if (drawn.completed && drawn.drawingId && isCurrent()) {
+            const newId = drawn.drawingId;
+            eventRecorder.record({
+              type: "CHARACTER_GAVE_DRAWING", phase_id: "ENDING", drawing_id: newId,
+              payload: { memory_id: bestMemory?.memory_id ?? "m-ending", response_to_drawing_id: bestMemory?.drawing_id ?? null, motif: decision.motif, relation: decision.relation, recipe: "ending.half_echo", decision: "offer", decision_source: "ending", offer_incomplete: true },
+            });
+            eventRecorder.record({
+              type: "CHARACTER_INVITED_PLAYER", phase_id: "ENDING", drawing_id: newId,
+              payload: { invitation: "complete_last_stroke", motif: decision.motif, relation: decision.relation, recipe: "ending.half_echo" },
+            });
+            await characterController.actAndWait({ action: "INVITE_PLAYER", target_drawing_id: newId, target_point: { x: placement.x + placement.w / 2, y: placement.y + placement.h / 2 }, duration_ms: 900, emotion: "happy", interruptible: true });
+          }
+        }
+      }
     }
-  } catch (error) {
-    if (token !== activePlanToken || gameFlow.getCurrentPhase() !== phase || canvasSystem.isDrawing()) return;
-    eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: phase, drawing_id: memory.drawing_id, payload: { request_id: identity.request_id, reason: error instanceof Error ? error.message : "live_plan_failed", source: "live_drawing_plan" } });
-        status.textContent = `Live 绘画计划失败：${error instanceof Error ? error.message : "未知错误"}。检查后端连接后可重试。`;
-    setCharacterVisualState("observing");
-    return;
-  }
-  const validation = validateCharacterDrawingPlan(plan, responseIdentity, responseMemory);
-  if (!validation.ok) {
-    eventRecorder.record({ type: "AI_RESPONSE_DROPPED", phase_id: phase, drawing_id: memory.drawing_id, payload: { request_id: identity.request_id, reason: validation.reason } });
-    status.textContent = "绘画计划未通过本地校验，小家伙先停下了。";
-    return;
-  }
-  plan = validation.plan;
-  const isCurrent = (): boolean => {
-    const currentDrawings = canvasSystem?.getDrawings() ?? [];
-    const currentEvidenceValid = evidenceEventIds.every((id) => eventRecorder.getEvents().some((event) => event.event_id === id && (event.type !== "PLAYER_SUBMITTED_DRAWING" || event.drawing_id === sourceDrawingId)));
-    const expectedRevision = identity.canvas_revision + createdStrokeCount;
-    return token === activePlanToken && gameFlow.getCurrentPhase() === phase && !canvasSystem?.isDrawing() && canvasSystem?.getCanvasRevision() === expectedRevision && currentDrawings.some((drawing) => drawing.drawing_id === sourceDrawingId && drawing.visibility === "visible") && (!createdDrawingId || currentDrawings.some((drawing) => drawing.drawing_id === createdDrawingId && drawing.visibility === "visible")) && currentEvidenceValid;
-  };
-  setCharacterVisualState("trying");
-  status.textContent = sourceDrawingId === memory.drawing_id ? "小家伙停下来回想刚才那段相处，准备留下一幅自己的画……" : "小家伙看着你的画，正在想怎么画出一个真正的回应……";
-  if (plan.performance.pause_ms > 0) await new Promise<void>((resolve) => window.setTimeout(resolve, plan.performance.pause_ms));
-  if (!isCurrent()) return;
-  audioCuePlayer.play("character_draw");
-  let drawingId: string | null = null;
-  for (const [index, stroke] of plan.strokes.entries()) {
-    if (!isCurrent()) break;
-    const points = stroke.points.map((point) => ({ ...point }));
-    if (drawingId) {
-      const completed = await canvasSystem.drawCharacterPlanOnDrawing(drawingId, points, stroke.style, stroke.width, isCurrent, (progress) => { status.textContent = `小家伙正慢慢画自己的回应（${Math.round(progress * 100)}%）……`; });
-      if (!completed) break;
-      createdStrokeCount += 1;
-    } else {
-      const result = await canvasSystem.drawCharacterPlanStroke(points, stroke.style, stroke.width, isCurrent, (progress) => { status.textContent = `小家伙正慢慢画自己的回应（${Math.round(progress * 100)}%）……`; });
-      if (!result) break;
-      drawingId = result.drawingId;
-      createdDrawingId = result.drawingId;
-      createdStrokeCount += 1;
-      if (!result.completed) break;
+    if (isCurrent()) {
+      const sentence = endingSummarySentence(events);
+      status.textContent = sentence;
+      phasePrompt.textContent = sentence;
+      await characterController.actAndWait({ action: "WAIT_FOR_PLAYER", target_drawing_id: null, target_point: null, duration_ms: 1400, emotion: "happy", interruptible: true });
     }
-    if (index < plan.strokes.length - 1) await new Promise<void>((resolve) => window.setTimeout(resolve, 180));
+    if (isCurrent()) {
+      await characterController.actAndWait({ action: "SIT_WITH_PLAYER", target_drawing_id: null, target_point: null, duration_ms: 2400, emotion: "happy", interruptible: true });
+    }
+    if (isCurrent()) {
+      endingTitleTimer = window.setTimeout(() => {
+        if (gameFlow.getCurrentPhase() !== "ENDING") return;
+        phaseTitle.textContent = "我爱你，怎么画？";
+        phasePrompt.textContent = "画完了，我们就在这里。";
+        void heartHighlight(token, phaseInstance);
+      }, 3600);
+    }
+  } finally {
+    if (reactionToken === token) reactionActive = false;
+    processNewEvents();
   }
-  audioCuePlayer.stop("character_draw");
-  if (!isCurrent() || !drawingId || !canvasSystem.getDrawing(drawingId)) return;
-  const evidenceStillValid = plan.evidence_event_ids.every((id) => eventRecorder.getEvents().some((event) => event.event_id === id)) && evidenceEventIds.every((id) => eventRecorder.getEvents().some((event) => event.event_id === id && (event.type !== "PLAYER_SUBMITTED_DRAWING" || event.drawing_id === sourceDrawingId)));
-  if (!evidenceStillValid) return;
-  const responseSource = !useOfflineFixture || liveAiAvailable ? "live_ai" : "offline_fixture";
-  eventRecorder.record({ type: "CHARACTER_USED_DRAWING", phase_id: phase, drawing_id: sourceDrawingId, payload: { memory_id: memory.memory_id, evidence_event_ids: [...plan.evidence_event_ids], plan_request_id: plan.request_id, source: responseSource } });
-  eventRecorder.record({ type: "CHARACTER_GAVE_DRAWING", phase_id: phase, drawing_id: drawingId, payload: { memory_id: memory.memory_id, response_to_drawing_id: sourceDrawingId, plan_request_id: plan.request_id } });
-  eventRecorder.record({ type: "CHARACTER_INVITED_PLAYER", phase_id: phase, drawing_id: drawingId, payload: { invitation: "keep_modify_or_leave", memory_id: memory.memory_id } });
-  status.textContent = "小家伙把刚画的回应轻轻留在纸上。你可以接受、移动、补画、撤销，也可以先放着。";
-  setCharacterVisualState("idle");
-  processNewEvents();
 }
 
-function respondToSubmittedDrawing(drawing: DrawingObject, phase: PhaseId): Promise<void> {
-  if (!canvasSystem || drawing.owner !== "player" || drawing.visibility !== "visible" || canvasSystem.isDrawing() || characterController?.isBusy()) return Promise.resolve();
-  const evidence = eventRecorder.getEvents().filter((event) => event.drawing_id === drawing.drawing_id && event.actor === "player");
-  const eventId = evidence.find((event) => event.type === "PLAYER_SUBMITTED_DRAWING")?.event_id ?? evidence[0]?.event_id;
-  if (!eventId) return Promise.resolve();
-  const memory: import("./shared/contracts.js").Memory = {
-    v: 1, memory_id: `m-live-${eventId}`, drawing_id: drawing.drawing_id, phase_origin: phase,
-    character_interpretation: "小家伙看见了你刚画下的图形。", character_action: "PLAYER_SUBMITTED_DRAWING",
-    player_response: "玩家刚刚提交了这张画。", outcome: "小家伙正在尝试画出与这张画有关的回应。",
-    evidence_event_ids: [eventId], candidate_for_recall: false, score: 0, recalled: false,
-  };
-  return createCharacterDrawingFromMemory(memory, drawing.drawing_id, false);
+/** Optional ending highlight: only when sharedExperience >= 6 and the player completed a character drawing. */
+async function heartHighlight(token: number, phaseInstance: number): Promise<void> {
+  if (!canvasSystem || !characterController || reactionActive || gameFlow.getCurrentPhase() !== "ENDING") return;
+  const events = eventRecorder.getEvents();
+  if (sharedExperience(events) < 6 || !completedCharacterDrawing(events)) return;
+  const placement = placeInBlank("heart", 13);
+  if (!placement) return;
+  const isCurrent = (): boolean => token === reactionToken && gameFlow.getCurrentPhase() === "ENDING" && phaseStateMachine.getPhaseInstanceId() === phaseInstance && !(canvasSystem?.isDrawing() ?? false);
+  reactionActive = true;
+  try {
+    const ctx = reactionContext("ENDING", null, "ending-heart", 1, events.slice(-4).map((event) => event.event_id));
+    const decision: ReactionDecision = {
+      v: 1, request_id: localRequestId(nextReactionRequest++), session_id: ctx.sessionId, phase_id: "ENDING",
+      drawing_id: "ending-heart", revision: 1, decision: "offer", motif: placement.motif, relation: placement.relation,
+      emotion: "happy", pause_ms: 300, recipe: RECIPE_BY_DECISION.offer, evidence_event_ids: [...ctx.evidenceEventIds],
+      mode: "demo", fallback: true, source: "local_rule",
+    };
+    const expanded = expandReactionToPlan(decision, ctx, { placement });
+    if (expanded.kind !== "plan") return;
+    await characterController.actAndWait({ action: "HAPPY_SMALL", target_drawing_id: null, target_point: null, duration_ms: 700, emotion: "happy", interruptible: true });
+    if (!isCurrent()) return;
+    const drawn = await drawPlanOnCanvas(expanded.plan, isCurrent, canvasSystem.getCanvasRevision());
+    if (drawn.drawingId && isCurrent()) {
+      eventRecorder.record({
+        type: "CHARACTER_GAVE_DRAWING", phase_id: "ENDING", drawing_id: drawn.drawingId,
+        payload: { motif: "heart", relation: decision.relation, recipe: "ending.heart_highlight", decision: "offer", decision_source: "ending_highlight" },
+      });
+      status.textContent = "小家伙开心地画了一颗小小的心，留在纸的角落。";
+    }
+  } finally {
+    if (reactionToken === token) reactionActive = false;
+    processNewEvents();
+  }
 }
 
+// ---------- onFactsChanged reactions: player's response to a character drawing ----------
+
+interface FactsStep { action: CharacterActionId; durationMs: number; targetDrawing: boolean }
+
+function factsStepsFor(event: GameEvent): { steps: FactsStep[]; emotion: Emotion; message: string } | null {
+  switch (event.type) {
+    case "PLAYER_ACCEPTED_CHARACTER_DRAWING":
+      return { steps: [{ action: "HAPPY_SMALL", durationMs: 900, targetDrawing: false }, { action: "WAIT_FOR_PLAYER", durationMs: 1200, targetDrawing: false }], emotion: "happy", message: "小家伙开心地晃了一下，安静地等着你。" };
+    case "PLAYER_ADDED_STROKE":
+      return { steps: [{ action: "LOOK_AT_DRAWING", durationMs: 800, targetDrawing: true }, { action: "TILT_HEAD", durationMs: 700, targetDrawing: true }, { action: "SIT_WITH_PLAYER", durationMs: 1600, targetDrawing: false }], emotion: "curious", message: "小家伙凑近看了看你补的那一笔，安静地坐在你旁边。" };
+    case "PLAYER_MOVED_DRAWING":
+    case "PLAYER_SCALED_DRAWING":
+      return { steps: [{ action: "HAPPY_SMALL", durationMs: 700, targetDrawing: true }, { action: "WAIT_FOR_PLAYER", durationMs: 1000, targetDrawing: false }], emotion: "happy", message: "小家伙看着被挪了挪的画，轻轻笑了一下。" };
+    case "PLAYER_REMOVED_CHARACTER_DRAWING":
+    case "PLAYER_HIDDEN_DRAWING":
+      return { steps: [{ action: "SAD_SMALL", durationMs: 900, targetDrawing: false }, { action: "WAIT_FOR_PLAYER", durationMs: 1200, targetDrawing: false }], emotion: "sad", message: "小家伙有点失落，但没有把画收回去，只是安静地等着。" };
+    case "PLAYER_DECLINED_CHARACTER_DRAWING":
+      return { steps: [{ action: "TILT_HEAD", durationMs: 700, targetDrawing: true }, { action: "WAIT_FOR_PLAYER", durationMs: 1000, targetDrawing: false }], emotion: "hesitant", message: "小家伙歪了歪头，把画留在纸上，等你决定。" };
+    case "PLAYER_RESTORED_DRAWING":
+      return { steps: [{ action: "HAPPY_SMALL", durationMs: 800, targetDrawing: true }, { action: "WAIT_FOR_PLAYER", durationMs: 1200, targetDrawing: false }], emotion: "happy", message: "小家伙看到画又回来了，开心地晃了一下。" };
+    default:
+      return null;
+  }
+}
+
+function isCharacterDrawingEvent(event: GameEvent, drawings: readonly DrawingObject[]): boolean {
+  if (event.type === "PLAYER_REMOVED_CHARACTER_DRAWING" || event.type === "PLAYER_HIDDEN_DRAWING" || event.type === "PLAYER_DECLINED_CHARACTER_DRAWING") return true;
+  if (!event.drawing_id) return false;
+  return drawings.some((drawing) => drawing.drawing_id === event.drawing_id && drawing.owner === "character");
+}
+
+async function playFactsReaction(event: GameEvent): Promise<void> {
+  if (!characterController || !canvasSystem) return;
+  const plan = factsStepsFor(event);
+  if (!plan) return;
+  if (gameFlow.getCurrentPhase() !== event.phase_id) return;
+  const drawing = event.drawing_id ? canvasSystem.getDrawing(event.drawing_id) : null;
+  const targetDrawingId = drawing && drawing.visibility === "visible" ? drawing.drawing_id : null;
+  const targetPoint = drawing && drawing.visibility === "visible"
+    ? { x: drawing.bounds.x + drawing.bounds.w / 2, y: drawing.bounds.y + drawing.bounds.h / 2 }
+    : null;
+  const token = reactionToken;
+  reactionActive = true;
+  try {
+    for (const step of plan.steps) {
+      if (token !== reactionToken || canvasSystem.isDrawing() || gameFlow.getCurrentPhase() !== event.phase_id) break;
+      const result = await characterController.actAndWait({
+        action: step.action,
+        target_drawing_id: step.targetDrawing ? targetDrawingId : null,
+        target_point: step.targetDrawing ? targetPoint : null,
+        duration_ms: step.durationMs, emotion: plan.emotion, interruptible: true,
+      });
+      if (result !== "completed") break;
+    }
+    status.textContent = plan.message;
+  } finally {
+    if (token === reactionToken) reactionActive = false;
+    processNewEvents();
+  }
+}
+
+function flushPendingReactions(): void {
+  if (!canvasSystem || !characterController || reactionActive || characterController.isBusy() || canvasSystem.isDrawing()) return;
+  while (pendingReactionEvents.length > 0) {
+    const next = pendingReactionEvents.shift()!;
+    if (gameFlow.getCurrentPhase() !== next.phase_id) continue;
+    void playFactsReaction(next);
+    return;
+  }
+}
+
+function collectFactReactions(drawings: readonly DrawingObject[], events: readonly GameEvent[]): void {
+  for (const event of events) {
+    if (seenFactEventIds.has(event.event_id)) continue;
+    seenFactEventIds.add(event.event_id);
+    if (!factsStepsFor(event) || !isCharacterDrawingEvent(event, drawings)) continue;
+    const phase = event.phase_id;
+    if (phase === "BOOT" || phase === "MEET" || phase === "DONE") continue;
+    // Waiting window: only when a character drawing exists on this paper.
+    if (!drawings.some((drawing) => drawing.owner === "character")) continue;
+    pendingReactionEvents.push(event);
+  }
+}
+
+/** CHARACTER_RECALL: echoes the selected memory's motif (or the preference motif) through the reaction pipeline. */
 function recallMemory(): void {
-  const drawings = canvasSystem?.getDrawings() ?? [];
-  const memories = memoryBuilder.build(drawings, canvasSystem?.getAllStrokes() ?? [], eventRecorder.getEvents(), recalledMemoryIds);
-  const memory = memorySelector.select(memories.filter((item) => !item.recalled), eventRecorder.getEvents());
+  if (!canvasSystem || !characterController || reactionActive) return;
+  const events = eventRecorder.getEvents();
+  const drawings = canvasSystem.getDrawings();
+  const strokes = canvasSystem.getAllStrokes();
+  const memories = memoryBuilder.build(drawings, strokes, events, recalledMemoryIds);
+  const memory = memorySelector.select(memories.filter((item) => !item.recalled), events);
   if (!memory) {
     status.textContent = "这次还没有一段可回想的共同经历。你可以继续画，和小家伙再相处一会儿。";
     eventRecorder.record({ type: "CHARACTER_INVITED_PLAYER", phase_id: "CHARACTER_RECALL", payload: { invitation: "sit_together" } });
     sitTogether();
-    canvasSystem?.refreshFacts();
+    canvasSystem.refreshFacts();
     return;
   }
   recalledMemoryIds.add(memory.memory_id);
-  void createCharacterDrawingFromMemory(memory);
+  const remembered = memoryMotif(memory, events);
+  const original = canvasSystem.getDrawing(memory.drawing_id);
+  const visibleOriginal = original && original.visibility === "visible" ? original : null;
+  const target = visibleOriginal ? targetForDrawing(visibleOriginal) : targetForBlank();
+  const motif = remembered?.motif ?? preference.primary;
+  const placement = (remembered?.relation ? placeForTarget(motif, remembered.relation, target, 3) : null) ?? placeForTargetAnyRelation(motif, target, 3);
+  if (!placement) {
+    status.textContent = "小家伙想起了什么，又歪着头想了想，最后只是安静地坐在你旁边。";
+    eventRecorder.record({ type: "CHARACTER_INVITED_PLAYER", phase_id: "CHARACTER_RECALL", payload: { invitation: "sit_together", memory_id: memory.memory_id } });
+    sitTogether();
+    canvasSystem.refreshFacts();
+    return;
+  }
+  const ctx = reactionContext("CHARACTER_RECALL", visibleOriginal, visibleOriginal?.drawing_id ?? memory.drawing_id, visibleOriginal?.revision ?? 1);
+  const decision: ReactionDecision = {
+    v: 1, request_id: localRequestId(nextReactionRequest++), session_id: ctx.sessionId, phase_id: "CHARACTER_RECALL",
+    drawing_id: visibleOriginal?.drawing_id ?? memory.drawing_id, revision: visibleOriginal?.revision ?? 1,
+    decision: "echo", motif: placement.motif, relation: placement.relation, emotion: "happy",
+    pause_ms: 400, recipe: RECIPE_BY_DECISION.echo, evidence_event_ids: [...ctx.evidenceEventIds],
+    mode: "demo", fallback: true, source: "local_rule",
+  };
+  const token = ++reactionToken;
+  const phaseInstance = phaseStateMachine.getPhaseInstanceId();
+  const isCurrent = (): boolean => token === reactionToken && gameFlow.getCurrentPhase() === "CHARACTER_RECALL" && phaseStateMachine.getPhaseInstanceId() === phaseInstance && !(canvasSystem?.isDrawing() ?? false);
+  reactionActive = true;
+  void (async () => {
+    try {
+      await runReaction({
+        phase: "CHARACTER_RECALL", target, decision, ctx, placement, decisionSource: "local_rule", isCurrent,
+        recipeId: RECIPE_BY_DECISION.echo, attemptDrawingId: visibleOriginal?.drawing_id ?? null, announceGift: true,
+        memoryId: memory.memory_id, payloadExtra: { echo_memory_id: memory.memory_id, echoed_motif: remembered?.motif ?? null },
+        finalStatus: `小家伙想起了${motifLabel(decision.motif)}，又把它画了一遍。你可以看看它，也可以接着画。`,
+      });
+    } finally {
+      if (reactionToken === token) reactionActive = false;
+      processNewEvents();
+    }
+  })();
 }
-
 canvasSystem = new CanvasSystem({
   canvas, status, undoButton, finishDrawingButton, eventRecorder,
   getCurrentPhase: () => gameFlow.getCurrentPhase() ?? "BOOT",
@@ -515,9 +1040,12 @@ canvasSystem = new CanvasSystem({
     gameFlow.setInteractionState({ playerDrawing: true, characterBusy: characterController?.isBusy() ?? false });
     window.clearTimeout(quietTimer);
     analyzeGeneration += 1;
-    activePlanToken += 1;
+    reactionToken += 1;
+    activeReaction?.abort();
+    activeReaction = null;
     activeAnalyze?.abort();
     activeAnalyze = null;
+    audioCuePlayer.play("paper_touch");
     const interrupted = characterController?.isBusy() ?? false;
     canvasSystem?.cancelCharacterDrawing();
     characterController?.interrupt();
@@ -532,31 +1060,41 @@ canvasSystem = new CanvasSystem({
   },
   onPlayerFinishedDrawing: (drawing) => {
     audioCuePlayer.play("pencil_up");
+    audioCuePlayer.play("drawing_stop");
     audioCuePlayer.stop("drawing_start");
     gameFlow.setInteractionState({ playerDrawing: false, characterBusy: characterController?.isBusy() ?? false });
     const phase = gameFlow.getCurrentPhase();
     if (!phase) return;
-    audioCuePlayer.play("character_notice");
     const events = eventRecorder.getEvents();
     const last = events[events.length - 1];
-    audioCuePlayer.stop("drawing_start");
+    window.clearTimeout(quietTimer);
     if (last?.type === "PLAYER_SUBMITTED_DRAWING" && ["IDENTITY", "GIFT_MISUNDERSTANDING", "CO_CREATION", "FREE_PAUSE"].includes(phase)) {
-      window.clearTimeout(quietTimer);
       analyzeDrawing(drawing);
-      if (liveAiAvailable) void respondToSubmittedDrawing(drawing, phase);
-      else actOnDrawing(drawing, phase);
-    } else if (!characterController?.isBusy()) {
+      if (phase === "GIFT_MISUNDERSTANDING") {
+        // The offer is still waiting for the player; keep performing the gift window and only react after the wait.
+        processNewEvents();
+        flushPendingReactions();
+        return;
+      }
+      void performReaction(phase, drawing);
+    } else {
       if (phase === "IDENTITY" && events.some(e => e.phase_id === phase && e.type === "CHARACTER_ACTION_RESOLVED" && e.payload.action === "INVITE_PLAYER" && e.payload.result === "completed")) scheduleCompanionship();
       else if (["MEET", "IDENTITY", "CHARACTER_HABIT", "PLAYER_MOMENT"].includes(phase)) playLocalPhaseAction(phase);
       else if (phase === "CHARACTER_RECALL") sitTogether();
+      processNewEvents();
+      flushPendingReactions();
     }
-    processNewEvents();
+  },
+  onPlayerMovedDrawing: (drawing) => {
+    if (drawing.owner === "character") processNewEvents();
   },
   onFactsChanged: (drawings, strokes, events) => {
     const memories = memoryBuilder.build(drawings, strokes, events, recalledMemoryIds);
     const selected = memorySelector.select(memories.filter((memory) => !memory.recalled), events);
     memoryStatus.textContent = selected ? `${memories.length} 条纸上记忆` : "这张纸还在等第一段共同记忆。";
     updatePhaseStatus(gameFlow.getCurrentPhase() ?? "BOOT");
+    collectFactReactions(drawings, events);
+    flushPendingReactions();
   },
 });
 
@@ -574,7 +1112,11 @@ function processNewEvents(): void {
 }
 
 undoButton.addEventListener("click", () => { canvasSystem?.undoLastStroke(); });
-restoreButton.addEventListener("click", () => { status.textContent = canvasSystem?.restoreLastHiddenStroke() ? "刚才隐藏的一笔回到纸上了。" : "现在没有可以恢复的笔迹。"; });
+restoreButton.addEventListener("click", () => {
+  const restoredCharacter = canvasSystem?.restoreCharacterDrawing();
+  if (restoredCharacter) { status.textContent = "小家伙刚才的画回到纸上了。"; processNewEvents(); return; }
+  status.textContent = canvasSystem?.restoreLastHiddenStroke() ? "刚才隐藏的一笔回到纸上了。" : "现在没有可以恢复的笔迹。";
+});
 finishDrawingButton.addEventListener("click", () => {
   const drawing = canvasSystem?.finishCurrentDrawing();
   if (!drawing && !characterController?.isBusy()) status.textContent = "先在纸上画一笔，再提交这张画。";
@@ -627,3 +1169,8 @@ advancePhaseButton.addEventListener("click", () => {
 
 gameFlow.start();
 processNewEvents();
+window.addEventListener("pagehide", () => {
+  characterVisual.dispose();
+  activeReaction?.abort();
+  activeAnalyze?.abort();
+});

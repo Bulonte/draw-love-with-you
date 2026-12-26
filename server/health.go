@@ -19,8 +19,9 @@ const (
 )
 
 type healthResponse struct {
-	Mode        Mode `json:"mode"`
-	AIAvailable bool `json:"ai_available"`
+	Mode         Mode   `json:"mode"`
+	AIAvailable  bool   `json:"ai_available"`
+	ReactionMode string `json:"reaction_mode"`
 }
 
 type modeResponse struct {
@@ -34,27 +35,38 @@ type modeRequest struct {
 
 // Server exposes the local HTTP API.
 type Server struct {
-	modeMu         sync.RWMutex
-	mode           Mode
-	upstream       UpstreamClient
-	requestTimeout time.Duration
-	mux            *http.ServeMux
+	modeMu             sync.RWMutex
+	mode               Mode
+	upstream           UpstreamClient
+	requestTimeout     time.Duration
+	drawingPlanTimeout time.Duration
+	reactionTimeout    time.Duration
+	reactionMode       string
+	mux                *http.ServeMux
 }
 
 // New creates a server with the selected initial mode.
 func New(config Config, frontend ...fs.FS) *Server {
+	reactionMode := config.ReactionMode
+	if reactionMode == "" {
+		reactionMode = defaultReactionMode
+	}
 	server := &Server{
-		mode:           config.Mode,
-		requestTimeout: config.RequestTimeout,
-		mux:            http.NewServeMux(),
+		mode:               config.Mode,
+		requestTimeout:     config.RequestTimeout,
+		drawingPlanTimeout: config.DrawingPlanTimeout,
+		reactionTimeout:    config.ReactionTimeout,
+		reactionMode:       reactionMode,
+		mux:                http.NewServeMux(),
 	}
 	if config.Upstream.ready() {
-		server.upstream = newJSONUpstreamClient(config.Upstream, config.RequestTimeout)
+		server.upstream = newJSONUpstreamClient(config.Upstream, config.DrawingPlanTimeout)
 	}
 	server.mux.HandleFunc("GET /api/health", server.handleHealth)
 	server.mux.HandleFunc("POST /api/mode", server.handleMode)
 	server.mux.HandleFunc("POST /api/analyze", server.handleAnalyze)
 	server.mux.HandleFunc("POST /api/character-drawing-plan", server.handleDrawingPlan)
+	server.mux.HandleFunc("POST /api/character-reaction", server.handleReaction)
 	if len(frontend) > 0 && frontend[0] != nil {
 		server.mux.Handle("GET /", StaticHandler(frontend[0]))
 	}
@@ -94,7 +106,11 @@ func (server *Server) handleHealth(writer http.ResponseWriter, request *http.Req
 	server.modeMu.RUnlock()
 
 	available := mode == ModeLive && server.currentUpstream() != nil
-	writeJSON(writer, http.StatusOK, healthResponse{Mode: mode, AIAvailable: available})
+	reactionMode := server.reactionMode
+	if reactionMode == "" {
+		reactionMode = defaultReactionMode
+	}
+	writeJSON(writer, http.StatusOK, healthResponse{Mode: mode, AIAvailable: available, ReactionMode: reactionMode})
 }
 
 func (server *Server) handleMode(writer http.ResponseWriter, request *http.Request) {

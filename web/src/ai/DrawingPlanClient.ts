@@ -6,11 +6,11 @@ export interface DrawingPlanInput extends CharacterDrawingPlanIdentity { memory:
 
 export class DrawingPlanClient {
   private readonly fetcher: typeof fetch;
-  private readonly timeoutMs: number;
+  private readonly timeoutMs: number | null;
 
-  public constructor(options: { fetcher?: typeof fetch; timeoutMs?: number } = {}) {
+  public constructor(options: { fetcher?: typeof fetch; timeoutMs?: number | null } = {}) {
     this.fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis);
-    this.timeoutMs = options.timeoutMs ?? 35000;
+    this.timeoutMs = options.timeoutMs === undefined ? 35000 : options.timeoutMs;
   }
 
   public async create(input: DrawingPlanInput, signal?: AbortSignal): Promise<CharacterDrawingPlan> {
@@ -19,7 +19,7 @@ export class DrawingPlanClient {
     const abort = (): void => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) controller.abort();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    const timer = this.timeoutMs === null ? null : setTimeout(() => controller.abort(), this.timeoutMs);
     try {
       const response = await this.fetcher("/api/character-drawing-plan", {
         method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
@@ -31,7 +31,7 @@ export class DrawingPlanClient {
       if (!validation.ok) throw new Error(`绘画计划校验失败：${validation.reason}`);
       return validation.plan;
     } finally {
-      clearTimeout(timer);
+      if (timer !== null) clearTimeout(timer);
       signal?.removeEventListener("abort", abort);
     }
   }

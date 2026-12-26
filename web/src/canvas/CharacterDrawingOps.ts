@@ -68,6 +68,9 @@ export class CharacterDrawingOps {
 
   private animateStroke(strokeId: string, points: readonly StrokePoint[], onProgress: (progress: number) => void, validate: () => boolean = () => true): Promise<boolean> {
     const startedAt = performance.now();
+    // Honor the planned stroke timing (point.t is ms from stroke start, capped at 8000); fall back to 700ms.
+    const plannedDuration = points.length > 1 ? Math.min(8000, Math.max(120, points[points.length - 1]!.t - points[0]!.t)) : 700;
+    const duration = Math.max(120, plannedDuration);
     this.characterStrokeCancelled = false;
     return new Promise((resolve) => {
       this.characterStrokeResolve = resolve;
@@ -80,16 +83,17 @@ export class CharacterDrawingOps {
           resolve(false);
           return;
         }
-        const targetCount = Math.min(points.length, 1 + Math.floor(((time - startedAt) / 700) * (points.length - 1)));
+        const elapsed = time - startedAt;
+        const targetCount = Math.min(points.length, 1 + Math.floor((elapsed / duration) * (points.length - 1)));
         while (nextPoint < targetCount) {
           const sourcePoint = points[nextPoint];
           if (sourcePoint) {
-            this.deps.store.appendPoint(strokeId, { ...sourcePoint, t: Math.max(0, Math.round(time - startedAt)) });
+            this.deps.store.appendPoint(strokeId, { ...sourcePoint, t: Math.max(0, Math.round(elapsed)) });
           }
           nextPoint += 1;
         }
         this.deps.render();
-        onProgress((nextPoint - 1) / (points.length - 1));
+        onProgress(Math.min(1, elapsed / duration));
         if (nextPoint >= points.length) {
           this.characterStrokeFrame = null;
           this.characterStrokeResolve = null;
